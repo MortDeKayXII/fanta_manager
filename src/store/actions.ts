@@ -166,7 +166,6 @@ export function mergePlayers(
       real_team: match.real_team,
       roles: match.roles,
       avg_price: match.avg_price,
-      tier: match.tier,
       // Everything else — sale state and personal annotations — is mine, not the
       // sheet's, and is deliberately left as it was.
     }
