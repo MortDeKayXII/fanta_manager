@@ -2,6 +2,7 @@ import { NavLink, Outlet } from 'react-router-dom'
 import clsx from 'clsx'
 import {
   Activity,
+  ArrowLeft,
   BarChart3,
   ClipboardList,
   Gavel,
@@ -14,13 +15,13 @@ import { BudgetPill } from '@/components/meters'
 import { useSession } from '@/store/session'
 
 const NAV = [
-  { to: '/setup', label: 'Setup', icon: Upload },
-  { to: '/prep', label: 'Prep', icon: ClipboardList },
-  { to: '/strategy', label: 'Strategie', icon: LayoutGrid },
-  { to: '/simulate', label: 'Simulazione', icon: Activity },
-  { to: '/live', label: 'Asta live', icon: Gavel, primary: true },
-  { to: '/dashboard', label: 'Dashboard', icon: BarChart3 },
-  { to: '/settings', label: 'Impostazioni', icon: SettingsIcon },
+  { to: '/draft/setup', label: 'Setup', icon: Upload },
+  { to: '/draft/prep', label: 'Prep', icon: ClipboardList },
+  { to: '/draft/strategy', label: 'Strategie', icon: LayoutGrid },
+  { to: '/draft/simulate', label: 'Simulazione', icon: Activity },
+  { to: '/draft/live', label: 'Asta live', icon: Gavel, primary: true },
+  { to: '/draft/dashboard', label: 'Dashboard', icon: BarChart3 },
+  { to: '/draft/settings', label: 'Impostazioni', icon: SettingsIcon },
 ]
 
 export function AppShell() {
@@ -42,6 +43,14 @@ export function AppShell() {
   return (
     <div className="flex h-full flex-col">
       <header className="flex shrink-0 items-center gap-4 border-b border-(--color-border) bg-(--color-surface) px-4 py-2">
+        <NavLink
+          to="/"
+          title="Torna alla home"
+          className="flex items-center gap-1 text-(--color-fg-subtle) hover:text-(--color-fg)"
+        >
+          <ArrowLeft size={15} strokeWidth={2} />
+        </NavLink>
+
         <div className="flex min-w-0 flex-col">
           <span className="text-sm font-semibold tracking-tight">
             FantaDraft Assistant

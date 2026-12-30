@@ -1,0 +1,252 @@
+/**
+ * Pure functions over a `SeasonData` + one league's rosters, turning raw
+ * imports into the questions the season dashboard answers: how is my team
+ * doing, which of my own players aren't earning their spot, who's a trade
+ * target for me, and who out there — my bench included — would help an
+ * opponent. Heuristic by nature: every threshold is named and adjustable
+ * here rather than buried in a screen.
+ */
+
+import { bestFormation, type BestFormationResult } from '@/lib/formationOptimizer'
+import type { Gameweek, LeagueTeam, MantraRole, MatchdayEntry, SeasonPlayer } from '@/types'
+
+const key = (name: string, team: string) => `${name.toLowerCase()}|${team}`
+
+/** Resolves a league team's roster slots into actual player records. */
+export function rosterPlayers(team: LeagueTeam, players: SeasonPlayer[]): SeasonPlayer[] {
+  const byId = new Map(players.map((p) => [p.id, p]))
+  return team.roster
+    .map((slot) => byId.get(slot.playerId))
+    .filter((p): p is SeasonPlayer => !!p)
+}
+
+/** Every player across a league's teams, for "is this a free agent" checks. */
+export function rosteredPlayerIds(league: { teams: LeagueTeam[] }): Set<string> {
+  return new Set(league.teams.flatMap((t) => t.roster.map((s) => s.playerId).filter(Boolean)))
+}
+
+/** All matchday entries for one player, most recent gameweek last. */
+export function entriesFor(
+  gameweeks: Gameweek[],
+  player: Pick<SeasonPlayer, 'name' | 'real_team'>,
+): { gameweek: number; entry: MatchdayEntry }[] {
+  const k = key(player.name, player.real_team)
+  return [...gameweeks]
+    .sort((a, b) => a.number - b.number)
+    .flatMap((gw) => {
+      const entry = gw.entries.find((e) => key(e.player_name, e.real_team) === k)
+      return entry ? [{ gameweek: gw.number, entry }] : []
+    })
+}
+
+/** Average fantavoto over a player's last N *played* matchdays (SV excluded). */
+export function recentForm(
+  gameweeks: Gameweek[],
+  player: Pick<SeasonPlayer, 'name' | 'real_team'>,
+  lastN = 5,
+): { avg?: number; played: number; lastPlayedGameweek?: number } {
+  const played = entriesFor(gameweeks, player).filter((e) => e.entry.fanta_vote !== undefined)
+  const recent = played.slice(-lastN)
+  if (recent.length === 0) return { played: 0 }
+  const avg = recent.reduce((sum, e) => sum + (e.entry.fanta_vote ?? 0), 0) / recent.length
+  return {
+    avg: Math.round(avg * 100) / 100,
+    played: recent.length,
+    lastPlayedGameweek: recent[recent.length - 1].gameweek,
+  }
+}
+
+const RECENT_WINDOW = 5
+const BENCH_FORM_THRESHOLD = 5.5
+const TARGET_FORM_THRESHOLD = 6.3
+
+/** Recent form if there's any, else the season's own pre-computed average —
+ *  keeps the formation optimizer and the dashboard useful before a single
+ *  gameweek has been imported. */
+export function scoreOf(gameweeks: Gameweek[], player: SeasonPlayer): number {
+  const form = recentForm(gameweeks, player, RECENT_WINDOW)
+  if (form.avg !== undefined) return form.avg
+  return player.stats.avg_fanta_vote ?? player.stats.avg_vote ?? 6
+}
+
+export function teamBestFormation(
+  roster: SeasonPlayer[],
+  gameweeks: Gameweek[],
+): BestFormationResult | undefined {
+  return bestFormation(roster, (p) => scoreOf(gameweeks, p))
+}
+
+/** A team's total + average fantavoto per gameweek, for a simple trend. */
+export function teamWeeklyPoints(
+  gameweeks: Gameweek[],
+  roster: SeasonPlayer[],
+): { gameweek: number; total: number; playersScored: number }[] {
+  const keys = new Set(roster.map((p) => key(p.name, p.real_team)))
+  return [...gameweeks]
+    .sort((a, b) => a.number - b.number)
+    .map((gw) => {
+      const mine = gw.entries.filter(
+        (e) => keys.has(key(e.player_name, e.real_team)) && e.fanta_vote !== undefined,
+      )
+      return {
+        gameweek: gw.number,
+        total: Math.round(mine.reduce((s, e) => s + (e.fanta_vote ?? 0), 0) * 100) / 100,
+        playersScored: mine.length,
+      }
+    })
+}
+
+export interface BenchCandidate {
+  player: SeasonPlayer
+  form: ReturnType<typeof recentForm>
+  reason: 'low_form' | 'not_playing'
+}
+
+/** Roster players who likely shouldn't start: poor recent form or benched by their club. */
+export function benchCandidates(
+  roster: SeasonPlayer[],
+  gameweeks: Gameweek[],
+): BenchCandidate[] {
+  const latestGw = Math.max(0, ...gameweeks.map((g) => g.number))
+  return roster
+    .map((player) => {
+      const form = recentForm(gameweeks, player, RECENT_WINDOW)
+      if (form.played === 0 && gameweeks.length > 0) {
+        return { player, form, reason: 'not_playing' as const }
+      }
+      if (form.avg !== undefined && form.avg < BENCH_FORM_THRESHOLD) {
+        return { player, form, reason: 'low_form' as const }
+      }
+      return undefined
+    })
+    .filter((x): x is BenchCandidate => {
+      if (!x) return false
+      if (x.reason === 'not_playing') return latestGw > 0
+      return true
+    })
+    .sort((a, b) => (a.form.avg ?? 0) - (b.form.avg ?? 0))
+}
+
+/** Average recent form of a roster, grouped by Mantra role. */
+export function formByRole(
+  roster: SeasonPlayer[],
+  gameweeks: Gameweek[],
+): Record<string, { avg: number; count: number }> {
+  const out: Record<string, { sum: number; count: number }> = {}
+  for (const p of roster) {
+    const form = recentForm(gameweeks, p, RECENT_WINDOW)
+    if (form.avg === undefined) continue
+    for (const role of p.roles) {
+      out[role] ??= { sum: 0, count: 0 }
+      out[role].sum += form.avg
+      out[role].count += 1
+    }
+  }
+  return Object.fromEntries(
+    Object.entries(out).map(([role, { sum, count }]) => [
+      role,
+      { avg: Math.round((sum / count) * 100) / 100, count },
+    ]),
+  )
+}
+
+function weakRolesOf(roster: SeasonPlayer[], gameweeks: Gameweek[]): Set<MantraRole> {
+  const byRole = formByRole(roster, gameweeks)
+  return new Set(
+    Object.entries(byRole)
+      .filter(([, v]) => v.avg < TARGET_FORM_THRESHOLD)
+      .map(([role]) => role as MantraRole),
+  )
+}
+
+export interface FormedPick {
+  player: SeasonPlayer
+  form: ReturnType<typeof recentForm>
+}
+
+/** Players nobody in the league has rostered, in good recent form. */
+export function hotFreeAgents(
+  allPlayers: SeasonPlayer[],
+  rosteredIds: Set<string>,
+  gameweeks: Gameweek[],
+  limit = 15,
+): FormedPick[] {
+  return allPlayers
+    .filter((p) => !rosteredIds.has(p.id))
+    .map((player) => ({ player, form: recentForm(gameweeks, player, RECENT_WINDOW) }))
+    .filter((x) => x.form.avg !== undefined && x.form.avg >= TARGET_FORM_THRESHOLD)
+    .sort((a, b) => (b.form.avg ?? 0) - (a.form.avg ?? 0))
+    .slice(0, limit)
+}
+
+/**
+ * Free-agent trade targets for one team: hot free agents whose role overlaps
+ * a role where the team's roster form is weak. Not a guarantee — a shortlist
+ * worth a look before the next deadline.
+ */
+export function tradeTargets(
+  roster: SeasonPlayer[],
+  allPlayers: SeasonPlayer[],
+  rosteredIds: Set<string>,
+  gameweeks: Gameweek[],
+  limit = 10,
+): FormedPick[] {
+  const weak = weakRolesOf(roster, gameweeks)
+  return hotFreeAgents(allPlayers, rosteredIds, gameweeks, 200)
+    .filter((x) => weak.size === 0 || x.player.roles.some((r) => weak.has(r)))
+    .slice(0, limit)
+}
+
+export interface OpponentNeed {
+  team: LeagueTeam
+  weakRoles: MantraRole[]
+}
+
+/** For each opponent, the roles their roster is currently weakest in. */
+export function opponentNeeds(
+  opponents: { team: LeagueTeam; roster: SeasonPlayer[] }[],
+  gameweeks: Gameweek[],
+): OpponentNeed[] {
+  return opponents.map(({ team, roster }) => ({
+    team,
+    weakRoles: [...weakRolesOf(roster, gameweeks)],
+  }))
+}
+
+export interface BenchAsset {
+  player: SeasonPlayer
+  form: ReturnType<typeof recentForm>
+  wantedBy: { team: LeagueTeam; role: MantraRole }[]
+}
+
+/**
+ * My own bench (roster players not in my best XI) who are in good form and
+ * match a role at least one opponent is weak in — i.e. what I could offer in
+ * a trade, and who might actually want it.
+ */
+export function benchAssetsForTrade(
+  benchRoster: SeasonPlayer[],
+  gameweeks: Gameweek[],
+  needs: OpponentNeed[],
+): BenchAsset[] {
+  return benchRoster
+    .map((player) => {
+      const form = recentForm(gameweeks, player, RECENT_WINDOW)
+      if (form.avg === undefined || form.avg < TARGET_FORM_THRESHOLD) return undefined
+      const wantedBy = needs.flatMap(({ team, weakRoles }) =>
+        player.roles.some((r) => weakRoles.includes(r))
+          ? weakRoles.filter((r) => player.roles.includes(r)).map((role) => ({ team, role }))
+          : [],
+      )
+      if (wantedBy.length === 0) return undefined
+      return { player, form, wantedBy }
+    })
+    .filter((x): x is BenchAsset => !!x)
+    .sort((a, b) => (b.form.avg ?? 0) - (a.form.avg ?? 0))
+}
+
+export const THRESHOLDS = {
+  benchForm: BENCH_FORM_THRESHOLD,
+  targetForm: TARGET_FORM_THRESHOLD,
+  window: RECENT_WINDOW,
+}

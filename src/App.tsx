@@ -1,23 +1,47 @@
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom'
 
 import { AppShell } from '@/components/AppShell'
+import { SeasonShell } from '@/components/SeasonShell'
 import { SessionProvider } from '@/store/session'
+import { SeasonProvider } from '@/store/season'
 import { DashboardScreen } from '@/screens/DashboardScreen'
+import { LandingScreen } from '@/screens/LandingScreen'
 import { LiveDraftScreen } from '@/screens/LiveDraftScreen'
 import { PrepBoardScreen } from '@/screens/PrepBoardScreen'
 import { SettingsScreen } from '@/screens/SettingsScreen'
 import { SetupScreen } from '@/screens/SetupScreen'
 import { StrategyBuilderScreen } from '@/screens/StrategyBuilderScreen'
 import SimulationDraftScreen from '@/screens/SimulationDraftScreen'
+import { SeasonPlayersScreen } from '@/screens/season/SeasonPlayersScreen'
+import { SeasonMatchdaysScreen } from '@/screens/season/SeasonMatchdaysScreen'
+import { SeasonLeaguesScreen } from '@/screens/season/SeasonLeaguesScreen'
+import { SeasonAnalysisScreen } from '@/screens/season/SeasonAnalysisScreen'
 
-/** The six screens of spec §6. */
+function DraftRoot() {
+  return (
+    <SessionProvider>
+      <AppShell />
+    </SessionProvider>
+  )
+}
+
+function SeasonRoot() {
+  return (
+    <SeasonProvider>
+      <SeasonShell />
+    </SeasonProvider>
+  )
+}
+
+/** Landing picks a mode (spec §6); each mode keeps its own provider and nav. */
 const router = createBrowserRouter(
   [
+    { path: '/', element: <LandingScreen /> },
     {
-      path: '/',
-      element: <AppShell />,
+      path: '/draft',
+      element: <DraftRoot />,
       children: [
-        { index: true, element: <Navigate to="/live" replace /> },
+        { index: true, element: <Navigate to="live" replace /> },
         { path: 'setup', element: <SetupScreen /> },
         { path: 'prep', element: <PrepBoardScreen /> },
         { path: 'strategy', element: <StrategyBuilderScreen /> },
@@ -27,6 +51,17 @@ const router = createBrowserRouter(
         { path: 'settings', element: <SettingsScreen /> },
       ],
     },
+    {
+      path: '/season',
+      element: <SeasonRoot />,
+      children: [
+        { index: true, element: <Navigate to="analysis" replace /> },
+        { path: 'players', element: <SeasonPlayersScreen /> },
+        { path: 'matchdays', element: <SeasonMatchdaysScreen /> },
+        { path: 'leagues', element: <SeasonLeaguesScreen /> },
+        { path: 'analysis', element: <SeasonAnalysisScreen /> },
+      ],
+    },
   ],
   {
     basename: import.meta.env.BASE_URL,
@@ -34,9 +69,5 @@ const router = createBrowserRouter(
 )
 
 export default function App() {
-  return (
-    <SessionProvider>
-      <RouterProvider router={router} />
-    </SessionProvider>
-  )
+  return <RouterProvider router={router} />
 }

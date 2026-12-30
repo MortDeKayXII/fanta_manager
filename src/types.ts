@@ -249,3 +249,115 @@ export interface PrepFilters {
     dir: 'asc' | 'desc'
   }
 }
+
+// --- Season tracking ---------------------------------------------------
+//
+// A second, independent domain from the draft above: once the auction is
+// over, the league plays on and the questions change from "who should I bid
+// on" to "how is my roster doing, and who else's roster could I raid".
+// Identity here is `name + real_team` (there is no stable id from the
+// source sheets), matched case-insensitively by the importers.
+
+/** Per-player cumulative season numbers, as published on the stats sheet. */
+export interface SeasonPlayerStats {
+  avg_vote?: number
+  avg_fanta_vote?: number
+  appearances?: number
+  expected_fanta_vote?: number
+  minutes?: number
+  goals?: number
+  assists?: number
+  yellow_cards?: number
+  red_cards?: number
+  penalties_scored?: number
+  penalties_missed?: number
+  penalties_saved?: number
+  goals_conceded?: number
+}
+
+/** A row of the full player list (the "generic data" sheet). */
+export interface SeasonPlayer {
+  id: string
+  name: string
+  real_team: string
+  roles: MantraRole[]
+  price?: number
+  tier?: string
+  /** "Titolarità" — starting-eleven likelihood, as a free-form cell (e.g. "85%"). */
+  starter_pct?: string
+  /** "Affidabilità" / "Integrità" scouting notes, kept as text rather than parsed. */
+  reliability?: string
+  note?: string
+  stats: SeasonPlayerStats
+}
+
+/** One player's actual performance in a single played matchday. */
+export interface MatchdayEntry {
+  player_name: string
+  real_team: string
+  role: string
+  /** Undefined when the player did not play ("SV" — senza voto). */
+  vote?: number
+  goals_scored: number
+  goals_conceded: number
+  penalties_saved: number
+  penalties_missed: number
+  own_goal: boolean
+  yellow_card: boolean
+  red_card: boolean
+  assists: number
+  /** Computed fantavoto (classic Mantra modifiers) — see lib/matchdayImport.ts. */
+  fanta_vote?: number
+}
+
+export interface Gameweek {
+  number: number
+  imported_at: number
+  entries: MatchdayEntry[]
+}
+
+/**
+ * A roster slot: a resolved link into the global player list, kept distinct
+ * from `SeasonPlayer.id` because a league roster import only ever gives a
+ * name — resolution happens once at import time and is stored here so a
+ * later rename/ambiguity in the player list doesn't silently reattach it.
+ */
+export interface LeaguePlayerSlot {
+  playerId: string
+  /** As it appeared in the roster file — shown when `playerId` can't be resolved. */
+  sourceName: string
+  cost?: number
+}
+
+export interface LeagueTeam {
+  id: string
+  name: string
+  /** True for the user's own team in this league. Exactly one per league. */
+  isMe?: boolean
+  roster: LeaguePlayerSlot[]
+}
+
+/**
+ * One fantasy league: its own set of teams and rosters, drawn from the same
+ * global player list and gameweek votes. The user can be in several leagues
+ * at once, each with a different roster and different opponents.
+ */
+export interface League {
+  id: string
+  name: string
+  created_at: number
+  teams: LeagueTeam[]
+}
+
+/** The whole season-tracking dataset. One per browser, no multi-session switcher. */
+export interface SeasonData {
+  id: string
+  name: string
+  created_at: number
+  /** Global stats database — shared across every league. */
+  players: SeasonPlayer[]
+  /** Global real-world results — shared across every league. */
+  gameweeks: Gameweek[]
+  leagues: League[]
+  activeLeagueId?: string
+}
