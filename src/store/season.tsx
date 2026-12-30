@@ -29,6 +29,7 @@ import type {
   MatchdayEntry,
   SeasonData,
   SeasonPlayer,
+  TeamLineup,
 } from '@/types'
 
 const WRITE_DEBOUNCE_MS = 400
@@ -40,6 +41,7 @@ function emptySeason(): SeasonData {
     created_at: Date.now(),
     players: [],
     gameweeks: [],
+    lineups: [],
     leagues: [],
   }
 }
@@ -74,6 +76,9 @@ interface SeasonContextValue {
    *  giornata is expected to correct earlier numbers, not duplicate them. */
   importGameweek: (gameweekNumber: number, entries: MatchdayEntry[]) => void
   removeGameweek: (gameweekNumber: number) => void
+
+  /** Import lineups for a matchday (replaces any prior import for the same gameweek). */
+  importLineups: (lineups: TeamLineup[]) => void
 
   addLeague: (name: string) => string
   renameLeague: (leagueId: string, name: string) => void
@@ -186,6 +191,13 @@ export function SeasonProvider({ children }: { children: ReactNode }) {
           ...s,
           gameweeks: s.gameweeks.filter((g) => g.number !== gameweekNumber),
         })),
+
+      importLineups: (lineups) =>
+        setSeason((s) => {
+          const gameweeks = new Set(lineups.map((l) => l.gameweek))
+          const existing = s.lineups.filter((l) => !gameweeks.has(l.gameweek))
+          return { ...s, lineups: [...existing, ...lineups] }
+        }),
 
       addLeague: (name) => {
         const id = uid('league')

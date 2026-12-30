@@ -3,6 +3,7 @@ import { ChevronDown, Flame, TrendingDown, Users } from 'lucide-react'
 import clsx from 'clsx'
 
 import { ClubBadge } from '@/components/badges'
+import { SoccerField } from '@/components/SoccerField'
 import { EmptyState, StatTile } from '@/components/meters'
 import type { BestFormationResult } from '@/lib/formationOptimizer'
 import {
@@ -153,7 +154,7 @@ function LeagueAnalysis({ myTeam }: { myTeam: LeagueTeam }) {
 
         <section>
           <h2 className="mb-2 text-sm font-semibold">La tua formazione migliore</h2>
-          <FormationCard formation={myFormation} gameweeks={season.gameweeks} highlight />
+          <FormationCard formation={myFormation} gameweeks={season.gameweeks} highlight teamName={myTeam.name} />
         </section>
 
         <section>
@@ -275,7 +276,7 @@ function OpponentFormation({
       </button>
       {open && (
         <div className="border-t border-(--color-border) p-3">
-          <FormationCard formation={formation} gameweeks={gameweeks} />
+          <FormationCard formation={formation} gameweeks={gameweeks} teamName={team.name} />
         </div>
       )}
     </div>
@@ -286,30 +287,43 @@ function FormationCard({
   formation,
   gameweeks,
   highlight,
+  teamName,
 }: {
   formation: BestFormationResult | undefined
   gameweeks: import('@/types').Gameweek[]
   highlight?: boolean
+  teamName?: string
 }) {
   if (!formation) {
     return <EmptyState title="Rosa insufficiente per completare una formazione." />
   }
 
   return (
-    <div
-      className={clsx(
-        'rounded-lg border p-4',
-        highlight ? 'border-(--color-brand) bg-(--color-surface)' : 'border-(--color-border)',
-      )}
-    >
-      <div className="mb-3 flex items-baseline gap-2">
-        <span className="text-sm font-semibold">{formation.formation.label}</span>
-        <span className="text-xs tabular-nums text-(--color-fg-subtle)">
-          {formation.totalScore.toFixed(1)} pt stimati (media per titolare{' '}
-          {(formation.totalScore / formation.starters.length).toFixed(2)})
-        </span>
-      </div>
-      <div className="grid gap-1.5 sm:grid-cols-2">
+    <div className="space-y-4">
+      <SoccerField
+        teamName={teamName || formation.formation.label}
+        formation={formation.formation.label}
+        players={formation.starters.map((s) => ({
+          name: s.player.name,
+          role: s.player.roles[0],
+          score: s.score,
+        }))}
+        totalScore={formation.totalScore}
+      />
+      <div
+        className={clsx(
+          'rounded-lg border p-4',
+          highlight ? 'border-(--color-brand) bg-(--color-surface)' : 'border-(--color-border)',
+        )}
+      >
+        <div className="mb-3 flex items-baseline gap-2">
+          <span className="text-sm font-semibold">{formation.formation.label}</span>
+          <span className="text-xs tabular-nums text-(--color-fg-subtle)">
+            {formation.totalScore.toFixed(1)} pt stimati (media per titolare{' '}
+            {(formation.totalScore / formation.starters.length).toFixed(2)})
+          </span>
+        </div>
+        <div className="grid gap-1.5 sm:grid-cols-2">
         {formation.starters
           .slice()
           .sort((a, b) => a.position.row - b.position.row)
@@ -326,22 +340,23 @@ function FormationCard({
               <span className="w-10 shrink-0 text-right tabular-nums">{score}</span>
             </div>
           ))}
-      </div>
-      {formation.bench.length > 0 && (
-        <div className="mt-3 border-t border-(--color-border) pt-2">
-          <p className="mb-1 text-[11px] text-(--color-fg-subtle)">Panchina</p>
-          <div className="flex flex-wrap gap-1.5">
-            {formation.bench.map((p) => (
-              <span
-                key={p.id}
-                className="rounded bg-(--color-surface-3) px-1.5 py-0.5 text-[11px] text-(--color-fg-muted)"
-              >
-                {p.name} ({scoreOf(gameweeks, p)})
-              </span>
-            ))}
-          </div>
         </div>
-      )}
+        {formation.bench.length > 0 && (
+          <div className="mt-3 border-t border-(--color-border) pt-2">
+            <p className="mb-1 text-[11px] text-(--color-fg-subtle)">Panchina</p>
+            <div className="flex flex-wrap gap-1.5">
+              {formation.bench.map((p) => (
+                <span
+                  key={p.id}
+                  className="rounded bg-(--color-surface-3) px-1.5 py-0.5 text-[11px] text-(--color-fg-muted)"
+                >
+                  {p.name} ({scoreOf(gameweeks, p)})
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   )
 }

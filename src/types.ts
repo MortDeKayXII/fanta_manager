@@ -316,6 +316,27 @@ export interface Gameweek {
   entries: MatchdayEntry[]
 }
 
+/** One player in an actual lineup for a matchday, with their score. */
+export interface LineupPlayer {
+  player_name: string
+  real_team: string
+  roles: MantraRole[]
+  vote: number
+  /** Whether this player was in the starting XI (true) or bench (false). */
+  started: boolean
+}
+
+/** Actual lineup + scores for one team on one matchday. */
+export interface TeamLineup {
+  team_name: string
+  gameweek: number
+  formation: string
+  total_score: number
+  starters: LineupPlayer[]
+  bench: LineupPlayer[]
+  imported_at: number
+}
+
 /**
  * A roster slot: a resolved link into the global player list, kept distinct
  * from `SeasonPlayer.id` because a league roster import only ever gives a
@@ -358,6 +379,8 @@ export interface SeasonData {
   players: SeasonPlayer[]
   /** Global real-world results — shared across every league. */
   gameweeks: Gameweek[]
+  /** Actual lineups per team per matchday — for missed-points analysis. */
+  lineups: TeamLineup[]
   leagues: League[]
   activeLeagueId?: string
 }

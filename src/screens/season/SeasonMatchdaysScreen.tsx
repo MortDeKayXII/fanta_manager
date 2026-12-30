@@ -3,7 +3,9 @@ import { AlertTriangle, FileUp, Trash2, Upload } from 'lucide-react'
 import clsx from 'clsx'
 
 import { parseMatchdayFile, type MatchdayParseResult } from '@/lib/matchdayImport'
+import { parseFormationsFile } from '@/lib/lineupImport'
 import { useSeason } from '@/store/season'
+import type { TeamLineup } from '@/types'
 
 /**
  * Weekly import of the official fantacalcio.it voti export (spec: "I inject
@@ -11,14 +13,17 @@ import { useSeason } from '@/store/season'
  * number overwrites it, since a correction sheet is common mid-week.
  */
 export function SeasonMatchdaysScreen() {
-  const { season, importGameweek, removeGameweek } = useSeason()
+  const { season, importGameweek, removeGameweek, importLineups } = useSeason()
 
   const [gameweekNumber, setGameweekNumber] = useState('')
   const [pending, setPending] = useState<MatchdayParseResult>()
+  const [pendingLineups, setPendingLineups] = useState<TeamLineup[]>()
+  const [lineupGameweek, setLineupGameweek] = useState('')
   const [dragOver, setDragOver] = useState(false)
   const [readError, setReadError] = useState<string>()
   const [outcome, setOutcome] = useState<string>()
   const fileInput = useRef<HTMLInputElement>(null)
+  const lineupFileInput = useRef<HTMLInputElement>(null)
 
   async function loadFile(file: File) {
     setReadError(undefined)
@@ -26,9 +31,21 @@ export function SeasonMatchdaysScreen() {
     try {
       const parsed = await parseMatchdayFile(file)
       setPending(parsed)
-      // Pull a gameweek number out of the filename when present ("...Giornata_16...").
       const m = file.name.match(/[Gg]iornata[_\s]?(\d+)/)
       if (m) setGameweekNumber(m[1])
+    } catch {
+      setReadError(`Impossibile leggere "${file.name}".`)
+    }
+  }
+
+  async function loadLineupFile(file: File, gameweekNum?: string) {
+    setReadError(undefined)
+    setOutcome(undefined)
+    try {
+      const gw = gameweekNum ? Number(gameweekNum) : 1
+      const lineups = await parseFormationsFile(file, gw)
+      setPendingLineups(lineups)
+      setLineupGameweek(gw.toString())
     } catch {
       setReadError(`Impossibile leggere "${file.name}".`)
     }
@@ -42,6 +59,15 @@ export function SeasonMatchdaysScreen() {
     setPending(undefined)
     setGameweekNumber('')
     if (fileInput.current) fileInput.current.value = ''
+  }
+
+  function commitLineups() {
+    if (!pendingLineups || !lineupGameweek) return
+    importLineups(pendingLineups)
+    setOutcome(`Formazioni giornata ${lineupGameweek}: ${pendingLineups.length} squadre importate.`)
+    setPendingLineups(undefined)
+    setLineupGameweek('')
+    if (lineupFileInput.current) lineupFileInput.current.value = ''
   }
 
   return (
@@ -129,6 +155,80 @@ export function SeasonMatchdaysScreen() {
                   </button>
                 </>
               )}
+            </div>
+          )}
+        </section>
+
+        <section>
+          <h2 className="mb-2 text-sm font-semibold">Importa formazioni in campo</h2>
+
+          <div
+            onDragOver={(e) => {
+              e.preventDefault()
+              setDragOver(true)
+            }}
+            onDragLeave={() => setDragOver(false)}
+            onDrop={(e) => {
+              e.preventDefault()
+              setDragOver(false)
+              const file = e.dataTransfer.files[0]
+              if (file) void loadLineupFile(file, lineupGameweek)
+            }}
+            className={clsx(
+              'flex flex-col items-center gap-2 rounded-lg border border-dashed px-6 py-8 text-center transition-colors',
+              dragOver
+                ? 'border-(--color-brand) bg-(--color-surface-2)'
+                : 'border-(--color-border-strong) bg-(--color-surface)',
+            )}
+          >
+            <FileUp size={22} className="text-(--color-fg-subtle)" />
+            <p className="text-sm">
+              Trascina qui il file "formazioni_..." (da fantacalcio.it), oppure{' '}
+              <button
+                onClick={() => lineupFileInput.current?.click()}
+                className="text-(--color-brand) underline underline-offset-2"
+              >
+                scegli un file
+              </button>
+            </p>
+            <input
+              ref={lineupFileInput}
+              type="file"
+              accept=".xlsx,.xls"
+              onChange={(e) => {
+                const file = e.target.files?.[0]
+                if (file) void loadLineupFile(file, lineupGameweek)
+              }}
+              className="hidden"
+            />
+            <p className="text-xs text-(--color-fg-subtle)">
+              File "Formazioni in campo" con i dettagli delle rose e dei voti per giornata.
+            </p>
+          </div>
+
+          {pendingLineups && (
+            <div className="mt-3 rounded-lg border border-(--color-border) bg-(--color-surface) p-4">
+              <p className="text-xs text-(--color-fg-muted)">
+                {pendingLineups.length} squadre riconosciute.
+              </p>
+              <label className="mt-3 flex items-center gap-2 text-sm">
+                <span className="text-(--color-fg-subtle)">Numero giornata</span>
+                <input
+                  type="number"
+                  min={1}
+                  value={lineupGameweek}
+                  onChange={(e) => setLineupGameweek(e.target.value)}
+                  className="h-8 w-20 rounded-md border border-(--color-border) bg-(--color-surface-2) px-2 text-sm tabular-nums"
+                />
+              </label>
+              <button
+                onClick={commitLineups}
+                disabled={!Number.isInteger(Number(lineupGameweek)) || Number(lineupGameweek) <= 0}
+                className="mt-3 flex h-9 items-center gap-2 rounded-md bg-(--color-brand) px-3 text-sm font-semibold text-(--color-brand-fg) hover:bg-(--color-brand-strong) disabled:opacity-50"
+              >
+                <Upload size={14} />
+                Importa formazioni giornata {lineupGameweek || '…'}
+              </button>
             </div>
           )}
         </section>

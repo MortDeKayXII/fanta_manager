@@ -60,12 +60,21 @@ const RECENT_WINDOW = 5
 const BENCH_FORM_THRESHOLD = 5.5
 const TARGET_FORM_THRESHOLD = 6.3
 
-/** Recent form if there's any, else the season's own pre-computed average —
- *  keeps the formation optimizer and the dashboard useful before a single
- *  gameweek has been imported. */
+/** Recent form if there's any, else the season's own pre-computed average.
+ *  Returns 0 for players who haven't played recently (non-starters, injured, etc.),
+ *  preventing them from being selected for the XI. */
 export function scoreOf(gameweeks: Gameweek[], player: SeasonPlayer): number {
   const form = recentForm(gameweeks, player, RECENT_WINDOW)
-  if (form.avg !== undefined) return form.avg
+  if (form.avg !== undefined) {
+    // Player has played recently — use their form.
+    return form.avg
+  }
+  // Player has never played or hasn't played in RECENT_WINDOW (e.g., backup GK).
+  if (form.played === 0 && gameweeks.length > 0) {
+    // Some gameweeks have been imported and this player never appeared — they're benched.
+    return 0
+  }
+  // No gameweeks imported yet — use the pre-computed average to keep the optimizer useful.
   return player.stats.avg_fanta_vote ?? player.stats.avg_vote ?? 6
 }
 
