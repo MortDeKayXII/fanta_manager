@@ -12,50 +12,11 @@
 
 import * as XLSX from 'xlsx'
 
+import { normalizeTeamCode } from '@/lib/teamCodes'
 import type { MatchdayEntry } from '@/types'
 
 /** Prefer the official "Fantacalcio" voto sheet when the workbook has variants. */
 const PREFERRED_SHEET = 'fantacalcio'
-
-/**
- * The voti export spells out club names ("Atalanta"); the player-list import
- * (lib/seasonImport.ts) carries the short codes ("ATA") everyone's used to.
- * Without this, a player's roster entry and their matchday rows never share
- * the same real_team and nothing ever matches up.
- */
-const TEAM_CODES: Record<string, string> = {
-  atalanta: 'ATA',
-  bologna: 'BOL',
-  cagliari: 'CAG',
-  como: 'COM',
-  cremonese: 'CRE',
-  empoli: 'EMP',
-  fiorentina: 'FIO',
-  frosinone: 'FRO',
-  genoa: 'GEN',
-  inter: 'INT',
-  juventus: 'JUV',
-  lazio: 'LAZ',
-  lecce: 'LEC',
-  milan: 'MIL',
-  monza: 'MON',
-  napoli: 'NAP',
-  parma: 'PAR',
-  pisa: 'PIS',
-  roma: 'ROM',
-  salernitana: 'SAL',
-  sampdoria: 'SAM',
-  sassuolo: 'SAS',
-  spezia: 'SPE',
-  torino: 'TOR',
-  udinese: 'UDI',
-  venezia: 'VEN',
-  verona: 'VER',
-}
-
-function normalizeTeam(name: string): string {
-  return TEAM_CODES[name.trim().toLowerCase()] ?? name.trim().toUpperCase().slice(0, 3)
-}
 
 function parseVote(raw: unknown): number | undefined {
   if (typeof raw === 'number') return raw
@@ -101,7 +62,7 @@ export async function parseMatchdayFile(file: File): Promise<MatchdayParseResult
 
     // A team-name row: first cell filled, nothing meaningful after it.
     if (c0 && !c1 && !name) {
-      currentTeam = normalizeTeam(c0)
+      currentTeam = normalizeTeamCode(c0)
       continue
     }
 

@@ -11,12 +11,12 @@
 import * as XLSX from 'xlsx'
 
 import {
-  normalizeClub,
   parsePrice,
   parseRoles,
   parseTable,
   type ParsedTable,
 } from '@/lib/import'
+import { normalizeTeamCode } from '@/lib/teamCodes'
 import type { SeasonPlayer } from '@/types'
 
 export type SeasonImportField =
@@ -50,8 +50,14 @@ export const SEASON_REQUIRED_FIELDS: SeasonImportField[] = ['name', 'roles']
 const HEADER_ALIASES: Record<Exclude<SeasonImportField, ''>, string[]> = {
   name: ['nome', 'giocatore', 'name', 'player', 'calciatore'],
   real_team: ['squadra', 'club', 'team', 'realteam', 'sq'],
-  roles: ['ruolo', 'ruoli', 'roles', 'r'],
-  price: ['prezzo', 'prezzomedioaste', 'quotazione', 'qta', 'qa', 'avgprice'],
+  // "rm" (fantacalcio.it's official Mantra-role column) takes priority over a
+  // bare "r", which on the official quotazioni sheet is the *classic* P/D/C/A
+  // role and would silently poison parseRoles if ever claimed here.
+  roles: ['ruolo', 'ruoli', 'roles', 'rm'],
+  // "qtam" (Quotazione Attuale Mantra) is preferred over a bare "qta": the
+  // official sheet carries both a classic and a Mantra price, and this app is
+  // Mantra-only, so the classic one is left unmapped rather than guessed.
+  price: ['prezzo', 'prezzomedioaste', 'quotazione', 'qtam', 'avgprice'],
   tier: ['fascia', 'tier'],
   starter_pct: ['titolarita', 'titolarità', 'starter'],
   reliability: ['affidabilita', 'affidabilità', 'integrita', 'integrità', 'reliability'],
@@ -101,9 +107,14 @@ export function guessSeasonMapping(headers: string[]): SeasonColumnMapping {
     string[],
   ][]) {
     if (claimed.has(field)) continue
+    // Require both sides to have at least 3 chars: short headers like "R" or "Id"
+    // are substrings of almost any alias ("tier".includes("r")) and would
+    // otherwise match nearly every field.
     const i = norm.findIndex(
       (h, idx) =>
-        !mapping[headers[idx]] && aliases.some((a) => h.includes(a) || a.includes(h)),
+        h.length >= 3 &&
+        !mapping[headers[idx]] &&
+        aliases.some((a) => a.length >= 3 && (h.includes(a) || a.includes(h))),
     )
     if (i >= 0) claim(i, field)
   }
@@ -117,26 +128,43 @@ export function missingSeasonFields(mapping: SeasonColumnMapping): SeasonImportF
   return SEASON_REQUIRED_FIELDS.filter((f) => !assigned.has(f))
 }
 
+/** A sheet of departed/released players (fantacalcio.it's "Ceduti" tab) — never
+ *  part of the active player list, whichever other sheets are present. */
+function isExcludedSheet(name: string): boolean {
+  return name.trim().toLowerCase() === 'ceduti'
+}
+
 /**
- * Reads every sheet of a workbook and stacks their rows into one table,
- * assuming each sheet repeats the same header row (true of a player list
- * split into one sheet per role or per tier).
+ * Reads a workbook into one table. When a single sheet already lists every
+ * player (fantacalcio.it's "Tutti" tab), that sheet alone is used — the
+ * per-role tabs next to it are the same rows split up, and stacking them too
+ * would just duplicate everyone (harmlessly, since import dedupes by
+ * name+club, but there's no reason to parse 5x the rows). Otherwise every
+ * sheet is stacked, assuming each repeats the same header row — true of a
+ * player list split into one sheet per role or per tier with no summary tab.
  */
 export async function tableFromWorkbookFile(file: File): Promise<ParsedTable> {
   const buf = await file.arrayBuffer()
   const wb = XLSX.read(buf, { type: 'array' })
 
+  const allSheetName = wb.SheetNames.find((n) => n.trim().toLowerCase() === 'tutti')
+  const sheetNames = allSheetName
+    ? [allSheetName]
+    : wb.SheetNames.filter((n) => !isExcludedSheet(n))
+
   let headers: string[] = []
   const rows: string[][] = []
   const warnings: string[] = []
 
-  for (const sheetName of wb.SheetNames) {
+  for (const sheetName of sheetNames) {
     const sheet = wb.Sheets[sheetName]
     const aoa = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: '' })
     const toCell = (c: unknown) => (c === undefined || c === null ? '' : String(c).trim())
     const dataRows = aoa.map((r) => r.map(toCell))
 
-    const headerRowIndex = dataRows.findIndex((r) => r.some((c) => c))
+    // A lone title row (e.g. "Quotazioni Fantacalcio Stagione 2026 27") has only
+    // one filled cell; the real header row has several, so require more than one.
+    const headerRowIndex = dataRows.findIndex((r) => r.filter((c) => c).length > 1)
     if (headerRowIndex < 0) continue
     const sheetHeaders = dataRows[headerRowIndex]
 
@@ -204,7 +232,7 @@ export function buildSeasonPlayers(
       skipped++
       return
     }
-    const real_team = normalizeClub(cell(row, 'real_team'))
+    const real_team = normalizeTeamCode(cell(row, 'real_team'))
     const key = `${name.toLowerCase()}|${real_team}`
     if (seen.has(key)) return
     seen.add(key)
