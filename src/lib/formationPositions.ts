@@ -19,8 +19,8 @@ interface FormationPositions {
 
 // Exact positions extracted from Mantra diagrams
 const DEF_ROLES: MantraRole[] = ['Dc', 'B', 'Dd', 'Ds', 'E'] // All defensive roles
-const MID_ROLES: MantraRole[] = ['M', 'C', 'T', 'W'] // All midfield roles
-const ATT_ROLES: MantraRole[] = ['W', 'T', 'A', 'Pc'] // All attacking roles
+const MID_ROLES: MantraRole[] = ['M', 'C'] // Central midfielders only
+const ATT_ROLES: MantraRole[] = ['W', 'T', 'A', 'Pc'] // Attacking players: wings, trequartista, support, striker
 
 export const FORMATION_POSITIONS: FormationPositions = {
   '3-4-3': [
