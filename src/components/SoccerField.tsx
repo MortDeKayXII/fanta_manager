@@ -1,9 +1,8 @@
-import { findBestSlot, FORMATION_POSITIONS } from '@/lib/formationPositions'
 import type { MantraRole } from '@/types'
 
 interface FieldPlayer {
   name: string
-  roles: MantraRole[] // All eligible roles
+  roles: MantraRole[]
   score: number
 }
 
@@ -29,47 +28,29 @@ const ROLE_COLOR: Record<MantraRole, string> = {
   Pc: 'bg-purple-100 border-purple-300',
 }
 
+// 11 fixed field positions (x, y) - backbone layout for any formation
+// Arranged as: 1 GK, 4 DEF, 3 MID, 2 ATT, 1 ST
+const FIELD_POSITIONS = [
+  { x: 50, y: 55 }, // 0: Goalkeeper
+  { x: 20, y: 40 }, // 1: Defense left
+  { x: 40, y: 40 }, // 2: Defense center-left
+  { x: 60, y: 40 }, // 3: Defense center-right
+  { x: 80, y: 40 }, // 4: Defense right
+  { x: 25, y: 26 }, // 5: Midfield left
+  { x: 50, y: 26 }, // 6: Midfield center
+  { x: 75, y: 26 }, // 7: Midfield right
+  { x: 35, y: 14 }, // 8: Attack left
+  { x: 65, y: 14 }, // 9: Attack right
+  { x: 50, y: 4 }, // 10: Striker center
+]
+
 export function SoccerField({ teamName, formation, players, totalScore }: SoccerFieldProps) {
-  const positions = FORMATION_POSITIONS[formation]
-  if (!positions || positions.length === 0) {
-    // Formation not found, fallback to empty visualization
-    return (
-      <div className="rounded-lg border-2 border-(--color-border) bg-(--color-surface-2) p-4">
-        <div className="mb-4 flex items-center justify-between">
-          <div>
-            <h3 className="text-sm font-semibold">{teamName}</h3>
-            <p className="text-xs text-(--color-fg-subtle)">{formation}</p>
-          </div>
-          <div className="text-right">
-            <p className="text-lg font-bold">{totalScore.toFixed(1)}</p>
-          </div>
-        </div>
-        <div className="rounded bg-(--color-surface) p-4 text-xs text-(--color-fg-subtle)">
-          Formazione non riconosciuta
-        </div>
-      </div>
-    )
-  }
-
-  // Assign players to slots using all their available roles.
-  // Sort by role specificity (fewer roles first) so specialized players claim slots first.
-  const sortedPlayers = [...players].sort((a, b) => a.roles.length - b.roles.length)
-
-  const positioned: { player: FieldPlayer; x: number; y: number }[] = []
-  const occupiedSlots = new Set<number>()
-
-  for (const player of sortedPlayers) {
-    const slotIdx = findBestSlot(formation, player.roles, occupiedSlots)
-    if (slotIdx >= 0) {
-      const slot = positions[slotIdx]
-      positioned.push({
-        player,
-        x: slot.x,
-        y: slot.y,
-      })
-      occupiedSlots.add(slotIdx)
-    }
-  }
+  // Simply map the 11 starters to the 11 fixed positions
+  const positioned = players.slice(0, 11).map((player, idx) => ({
+    player,
+    x: FIELD_POSITIONS[idx].x,
+    y: FIELD_POSITIONS[idx].y,
+  }))
 
   return (
     <div className="rounded-lg border-2 border-(--color-border) bg-(--color-surface-2) p-4">
