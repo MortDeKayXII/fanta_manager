@@ -1,4 +1,4 @@
-import XLSX from 'xlsx'
+import * as XLSX from 'xlsx'
 import { normalizeTeamCode } from '@/lib/teamCodes'
 import type { LineupPlayer, MantraRole, TeamLineup } from '@/types'
 import { MANTRA_ROLES } from '@/types'
