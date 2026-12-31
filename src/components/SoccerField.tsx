@@ -105,7 +105,7 @@ export function SoccerField({ teamName, formation, players, totalScore }: Soccer
             <div
               key={i}
               className="absolute -translate-x-1/2 -translate-y-1/2 transform"
-              style={{ left: `${p.x}%`, top: `${p.y}%` }}
+              style={{ left: `${p.x}%`, top: `${(p.y / 60) * 100}%` }}
             >
               <div
                 className={`flex h-12 w-12 flex-col items-center justify-center rounded-full border-2 ${ROLE_COLOR[p.player.role]} shadow-sm`}
