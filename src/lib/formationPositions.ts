@@ -58,9 +58,9 @@ export const FORMATION_POSITIONS: FormationPositions = {
     { roles: MID_ROLES, x: 40, y: 28 },
     { roles: MID_ROLES, x: 60, y: 28 },
     { roles: MID_ROLES, x: 80, y: 28 },
-    { roles: ATT_ROLES, x: 35, y: 14 },
-    { roles: ATT_ROLES, x: 65, y: 14 },
-    { roles: ATT_ROLES, x: 50, y: 4 },
+    { roles: ATT_ROLES, x: 38, y: 16 },
+    { roles: ATT_ROLES, x: 62, y: 16 },
+    { roles: ATT_ROLES, x: 50, y: 6 },
   ],
   '3-5-2': [
     { roles: ['Por'], x: 50, y: 55 },
