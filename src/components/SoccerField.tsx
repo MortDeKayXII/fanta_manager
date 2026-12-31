@@ -13,38 +13,78 @@ interface SoccerFieldProps {
   totalScore: number
 }
 
-const ROLE_POSITIONS: Record<MantraRole, { row: number; col: number; color: string }> = {
-  Por: { row: 5, col: 1, color: 'bg-amber-100 border-amber-300' },
-  Dc: { row: 4, col: 2, color: 'bg-red-100 border-red-300' },
-  B: { row: 4, col: 2, color: 'bg-red-100 border-red-300' },
-  Dd: { row: 3, col: 1, color: 'bg-red-100 border-red-300' },
-  Ds: { row: 3, col: 3, color: 'bg-red-100 border-red-300' },
-  E: { row: 3, col: 2, color: 'bg-red-100 border-red-300' },
-  M: { row: 2, col: 2, color: 'bg-green-100 border-green-300' },
-  C: { row: 2, col: 2, color: 'bg-green-100 border-green-300' },
-  T: { row: 1, col: 2, color: 'bg-blue-100 border-blue-300' },
-  W: { row: 1, col: 1.5, color: 'bg-blue-100 border-blue-300' },
-  A: { row: 1, col: 2.5, color: 'bg-blue-100 border-blue-300' },
-  Pc: { row: 0, col: 2, color: 'bg-purple-100 border-purple-300' },
+const ROLE_COLOR: Record<MantraRole, string> = {
+  Por: 'bg-amber-100 border-amber-300',
+  Dc: 'bg-red-100 border-red-300',
+  B: 'bg-red-100 border-red-300',
+  Dd: 'bg-red-100 border-red-300',
+  Ds: 'bg-red-100 border-red-300',
+  E: 'bg-red-100 border-red-300',
+  M: 'bg-green-100 border-green-300',
+  C: 'bg-green-100 border-green-300',
+  T: 'bg-blue-100 border-blue-300',
+  W: 'bg-blue-100 border-blue-300',
+  A: 'bg-blue-100 border-blue-300',
+  Pc: 'bg-purple-100 border-purple-300',
+}
+
+// Classify roles into zones for formation positioning
+const ROLE_ZONE: Record<MantraRole, 'gk' | 'def' | 'mid' | 'att'> = {
+  Por: 'gk',
+  Dc: 'def',
+  B: 'def',
+  Dd: 'def',
+  Ds: 'def',
+  E: 'def',
+  M: 'mid',
+  C: 'mid',
+  T: 'mid',
+  W: 'att',
+  A: 'att',
+  Pc: 'att',
 }
 
 export function SoccerField({ teamName, formation, players, totalScore }: SoccerFieldProps) {
-  // Position players on the field based on their primary role, spreading horizontally
-  // to avoid overlap when multiple players share the same role.
-  const positioned = players.map((p, idx) => {
-    const basePos = ROLE_POSITIONS[p.role] || { row: 2, col: 2, color: 'bg-gray-100 border-gray-300' }
+  // Group players by zone
+  const zones = {
+    gk: players.filter((p) => ROLE_ZONE[p.role] === 'gk'),
+    def: players.filter((p) => ROLE_ZONE[p.role] === 'def'),
+    mid: players.filter((p) => ROLE_ZONE[p.role] === 'mid'),
+    att: players.filter((p) => ROLE_ZONE[p.role] === 'att'),
+  }
 
-    // Count how many players before this one have the same role to spread them horizontally.
-    const sameRoleBefore = players.slice(0, idx).filter((x) => x.role === p.role).length
-    const totalSameRole = players.filter((x) => x.role === p.role).length
+  // Position players with zone-based layout
+  const positioned = players.map((p) => {
+    const zone = ROLE_ZONE[p.role]
+    let row: number
+    let col: number
 
-    // Spread across columns: for N players of same role, offset each by ±(N-1)*0.3 around baseCol
-    const offset = totalSameRole === 1 ? 0 : ((sameRoleBefore + 1) - (totalSameRole + 1) / 2) * 0.4
-    const col = Math.max(0.5, Math.min(3.5, basePos.col + offset))
+    if (zone === 'gk') {
+      row = 5
+      col = 2
+    } else if (zone === 'def') {
+      // Defenders: row 3.5, spread horizontally
+      row = 3.5
+      const count = zones.def.length
+      const idx = zones.def.indexOf(p)
+      col = count === 1 ? 2 : 0.8 + (idx / (count - 1)) * 2.4
+    } else if (zone === 'mid') {
+      // Midfielders: row 2.3, spread horizontally
+      row = 2.3
+      const count = zones.mid.length
+      const idx = zones.mid.indexOf(p)
+      col = count === 1 ? 2 : 0.8 + (idx / (count - 1)) * 2.4
+    } else {
+      // Attackers: row 0.8, spread horizontally
+      row = 0.8
+      const count = zones.att.length
+      const idx = zones.att.indexOf(p)
+      col = count === 1 ? 2 : 0.8 + (idx / (count - 1)) * 2.4
+    }
 
     return {
       ...p,
-      pos: { ...basePos, col },
+      pos: { row, col, color: ROLE_COLOR[p.role] },
     }
   })
 
