@@ -28,59 +28,43 @@ const ROLE_COLOR: Record<MantraRole, string> = {
   Pc: 'bg-purple-100 border-purple-300',
 }
 
-// Classify roles into zones for formation positioning
-const ROLE_ZONE: Record<MantraRole, 'gk' | 'def' | 'mid' | 'att'> = {
-  Por: 'gk',
-  Dc: 'def',
-  B: 'def',
-  Dd: 'def',
-  Ds: 'def',
-  E: 'def',
-  M: 'mid',
-  C: 'mid',
-  T: 'mid',
-  W: 'att',
-  A: 'att',
-  Pc: 'att',
+// Tactical row depth for each role (0 = top/forward, 5 = bottom/goalkeeper)
+const ROLE_ROW: Record<MantraRole, number> = {
+  Por: 5.0, // Goalkeeper at bottom
+  Dc: 4.0, // Central defenders
+  B: 4.0, // Braccetto
+  Dd: 3.8, // Right back
+  Ds: 3.8, // Left back
+  E: 3.8, // External defender
+  M: 2.5, // Mediano (defensive mid)
+  C: 2.3, // Central mid
+  T: 1.5, // Trequartista (attacking mid)
+  W: 1.6, // Winger
+  A: 0.8, // Attacking support
+  Pc: 0.3, // Striker
 }
 
 export function SoccerField({ teamName, formation, players, totalScore }: SoccerFieldProps) {
-  // Group players by zone
-  const zones = {
-    gk: players.filter((p) => ROLE_ZONE[p.role] === 'gk'),
-    def: players.filter((p) => ROLE_ZONE[p.role] === 'def'),
-    mid: players.filter((p) => ROLE_ZONE[p.role] === 'mid'),
-    att: players.filter((p) => ROLE_ZONE[p.role] === 'att'),
-  }
+  // Group players by role for horizontal spreading within same row
+  const playersByRole = players.reduce(
+    (acc, p) => {
+      const role = p.role
+      if (!acc[role]) acc[role] = []
+      acc[role].push(p)
+      return acc
+    },
+    {} as Record<MantraRole, FieldPlayer[]>,
+  )
 
-  // Position players with zone-based layout
+  // Position players by role row, spreading horizontally within role
   const positioned = players.map((p) => {
-    const zone = ROLE_ZONE[p.role]
-    let row: number
-    let col: number
+    const row = ROLE_ROW[p.role]
+    const sameRole = playersByRole[p.role]
+    const idx = sameRole.indexOf(p)
+    const count = sameRole.length
 
-    if (zone === 'gk') {
-      row = 5
-      col = 2
-    } else if (zone === 'def') {
-      // Defenders: row 3.5, spread horizontally
-      row = 3.5
-      const count = zones.def.length
-      const idx = zones.def.indexOf(p)
-      col = count === 1 ? 2 : 0.8 + (idx / (count - 1)) * 2.4
-    } else if (zone === 'mid') {
-      // Midfielders: row 2.3, spread horizontally
-      row = 2.3
-      const count = zones.mid.length
-      const idx = zones.mid.indexOf(p)
-      col = count === 1 ? 2 : 0.8 + (idx / (count - 1)) * 2.4
-    } else {
-      // Attackers: row 0.8, spread horizontally
-      row = 0.8
-      const count = zones.att.length
-      const idx = zones.att.indexOf(p)
-      col = count === 1 ? 2 : 0.8 + (idx / (count - 1)) * 2.4
-    }
+    // Spread horizontally: single player at center, multiple spread across width
+    const col = count === 1 ? 2 : 0.8 + (idx / (count - 1)) * 2.4
 
     return {
       ...p,
