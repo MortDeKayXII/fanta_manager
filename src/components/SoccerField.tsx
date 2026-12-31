@@ -51,11 +51,14 @@ export function SoccerField({ teamName, formation, players, totalScore }: Soccer
     )
   }
 
-  // Assign players to slots using all their available roles
+  // Assign players to slots using all their available roles.
+  // Sort by role specificity (fewer roles first) so specialized players claim slots first.
+  const sortedPlayers = [...players].sort((a, b) => a.roles.length - b.roles.length)
+
   const positioned: { player: FieldPlayer; x: number; y: number }[] = []
   const occupiedSlots = new Set<number>()
 
-  for (const player of players) {
+  for (const player of sortedPlayers) {
     const slotIdx = findBestSlot(formation, player.roles, occupiedSlots)
     if (slotIdx >= 0) {
       const slot = positions[slotIdx]
