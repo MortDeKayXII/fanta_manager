@@ -270,3 +270,25 @@ export const THRESHOLDS = {
   targetForm: TARGET_FORM_THRESHOLD,
   window: RECENT_WINDOW,
 }
+
+/** Percentile (0-100) of `value` in `pool` (higher = better). */
+export function percentileInPool(value: number, pool: number[]): number {
+  if (pool.length === 0) return 50
+  const sorted = [...pool].sort((a, b) => a - b)
+  const rank = sorted.filter((v) => v <= value).length
+  return Math.round((rank / sorted.length) * 100)
+}
+
+/** Best percentile of `player.stats.avg_fanta_vote` across their roles in allPlayers. */
+export function bestRolePercentile(player: SeasonPlayer, allPlayers: SeasonPlayer[]): number {
+  if (player.stats.avg_fanta_vote === undefined) return 0
+  let best = 0
+  for (const role of player.roles) {
+    const pool = allPlayers
+      .filter((p) => p.roles.includes(role) && p.stats.avg_fanta_vote !== undefined)
+      .map((p) => p.stats.avg_fanta_vote!)
+    const pct = percentileInPool(player.stats.avg_fanta_vote, pool)
+    if (pct > best) best = pct
+  }
+  return best
+}
