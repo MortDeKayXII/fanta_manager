@@ -53,8 +53,8 @@ export function SoccerField({ teamName, formation, players, totalScore }: Soccer
   // Reorganize starters into tactical order matching formation positions
   // Position 0: Por, Positions 1-3: Defenders, Positions 4-7: Midfielders, Positions 8-9: Attacking, Position 10: Striker
   const defRoles: MantraRole[] = ['Dc', 'B', 'Dd', 'Ds']
-  const midRoles: MantraRole[] = ['M', 'C', 'E']
-  const attRoles: MantraRole[] = ['T', 'W', 'A']
+  const midRoles: MantraRole[] = ['M', 'C', 'E', 'W']
+  const attRoles: MantraRole[] = ['T', 'A']
   const strRoles: MantraRole[] = ['Pc']
 
   const gk = players.find((p) => p.roles.includes('Por'))
@@ -120,7 +120,7 @@ export function SoccerField({ teamName, formation, players, totalScore }: Soccer
                 <span className="text-sm font-bold">{p.player.score.toFixed(1)}</span>
                 <span className="text-[10px] font-semibold text-gray-700">{p.player.roles[0]}</span>
               </div>
-              <div className="mt-1.5 w-16 truncate text-center text-[10px] font-medium text-(--color-fg-muted)">
+              <div className="mt-1.5 w-16 truncate text-center text-[10px] font-medium text-black">
                 {p.player.name}
               </div>
             </div>
