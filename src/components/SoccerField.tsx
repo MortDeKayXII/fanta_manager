@@ -1,3 +1,4 @@
+import { findBestSlot, FORMATION_POSITIONS } from '@/lib/formationPositions'
 import type { MantraRole } from '@/types'
 
 interface FieldPlayer {
@@ -28,49 +29,44 @@ const ROLE_COLOR: Record<MantraRole, string> = {
   Pc: 'bg-purple-100 border-purple-300',
 }
 
-// Tactical row depth for each role (0 = top/forward, 5 = bottom/goalkeeper)
-const ROLE_ROW: Record<MantraRole, number> = {
-  Por: 5.0, // Goalkeeper at bottom
-  Dc: 4.0, // Central defenders
-  B: 4.0, // Braccetto
-  Dd: 3.8, // Right back
-  Ds: 3.8, // Left back
-  E: 3.8, // External defender
-  M: 2.5, // Mediano (defensive mid)
-  C: 2.3, // Central mid
-  T: 1.5, // Trequartista (attacking mid)
-  W: 1.6, // Winger
-  A: 0.8, // Attacking support
-  Pc: 0.3, // Striker
-}
-
 export function SoccerField({ teamName, formation, players, totalScore }: SoccerFieldProps) {
-  // Group players by tactical row depth for horizontal spreading
-  const playersByRow = players.reduce(
-    (acc, p) => {
-      const row = ROLE_ROW[p.role]
-      if (!acc[row]) acc[row] = []
-      acc[row].push(p)
-      return acc
-    },
-    {} as Record<number, FieldPlayer[]>,
-  )
+  const positions = FORMATION_POSITIONS[formation]
+  if (!positions || positions.length === 0) {
+    // Formation not found, fallback to empty visualization
+    return (
+      <div className="rounded-lg border-2 border-(--color-border) bg-(--color-surface-2) p-4">
+        <div className="mb-4 flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-semibold">{teamName}</h3>
+            <p className="text-xs text-(--color-fg-subtle)">{formation}</p>
+          </div>
+          <div className="text-right">
+            <p className="text-lg font-bold">{totalScore.toFixed(1)}</p>
+          </div>
+        </div>
+        <div className="rounded bg-(--color-surface) p-4 text-xs text-(--color-fg-subtle)">
+          Formazione non riconosciuta
+        </div>
+      </div>
+    )
+  }
 
-  // Position players by row, spreading horizontally within same row depth
-  const positioned = players.map((p) => {
-    const row = ROLE_ROW[p.role]
-    const playersAtRow = playersByRow[row]
-    const idx = playersAtRow.indexOf(p)
-    const count = playersAtRow.length
+  // Assign players to slots using their primary role
+  const positioned: { player: FieldPlayer; x: number; y: number }[] = []
+  const occupiedSlots = new Set<number>()
 
-    // Spread horizontally: single player at center, multiple spread across width
-    const col = count === 1 ? 2 : 0.8 + (idx / (count - 1)) * 2.4
-
-    return {
-      ...p,
-      pos: { row, col, color: ROLE_COLOR[p.role] },
+  for (const player of players) {
+    const slotIdx = findBestSlot(formation, [player.role], occupiedSlots)
+    if (slotIdx >= 0) {
+      const slot = positions[slotIdx]
+      positioned.push({
+        player,
+        x: slot.x,
+        y: slot.y,
+      })
+      occupiedSlots.add(slotIdx)
     }
-  })
+  }
 
   return (
     <div className="rounded-lg border-2 border-(--color-border) bg-(--color-surface-2) p-4">
@@ -105,30 +101,24 @@ export function SoccerField({ teamName, formation, players, totalScore }: Soccer
 
         {/* Players positioned on field */}
         <div className="relative h-full w-full">
-          {positioned.map((p, i) => {
-            const pct = {
-              x: (p.pos.col / 4) * 100,
-              y: (p.pos.row / 5.5) * 100,
-            }
-            return (
+          {positioned.map((p, i) => (
+            <div
+              key={i}
+              className="absolute -translate-x-1/2 -translate-y-1/2 transform"
+              style={{ left: `${p.x}%`, top: `${p.y}%` }}
+            >
               <div
-                key={i}
-                className="absolute -translate-x-1/2 -translate-y-1/2 transform"
-                style={{ left: `${pct.x}%`, top: `${pct.y}%` }}
+                className={`flex h-12 w-12 flex-col items-center justify-center rounded-full border-2 ${ROLE_COLOR[p.player.role]} shadow-sm`}
+                title={p.player.name}
               >
-                <div
-                  className={`flex h-12 w-12 flex-col items-center justify-center rounded-full border-2 ${p.pos.color} shadow-sm`}
-                  title={p.name}
-                >
-                  <span className="text-sm font-bold">{p.score.toFixed(1)}</span>
-                  <span className="text-[10px] font-semibold text-gray-700">{p.role}</span>
-                </div>
-                <div className="mt-1.5 w-16 truncate text-center text-[10px] font-medium text-(--color-fg-muted)">
-                  {p.name}
-                </div>
+                <span className="text-sm font-bold">{p.player.score.toFixed(1)}</span>
+                <span className="text-[10px] font-semibold text-gray-700">{p.player.role}</span>
               </div>
-            )
-          })}
+              <div className="mt-1.5 w-16 truncate text-center text-[10px] font-medium text-(--color-fg-muted)">
+                {p.player.name}
+              </div>
+            </div>
+          ))}
         </div>
       </div>
     </div>
