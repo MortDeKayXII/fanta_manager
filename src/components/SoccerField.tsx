@@ -45,23 +45,23 @@ const ROLE_ROW: Record<MantraRole, number> = {
 }
 
 export function SoccerField({ teamName, formation, players, totalScore }: SoccerFieldProps) {
-  // Group players by role for horizontal spreading within same row
-  const playersByRole = players.reduce(
+  // Group players by tactical row depth for horizontal spreading
+  const playersByRow = players.reduce(
     (acc, p) => {
-      const role = p.role
-      if (!acc[role]) acc[role] = []
-      acc[role].push(p)
+      const row = ROLE_ROW[p.role]
+      if (!acc[row]) acc[row] = []
+      acc[row].push(p)
       return acc
     },
-    {} as Record<MantraRole, FieldPlayer[]>,
+    {} as Record<number, FieldPlayer[]>,
   )
 
-  // Position players by role row, spreading horizontally within role
+  // Position players by row, spreading horizontally within same row depth
   const positioned = players.map((p) => {
     const row = ROLE_ROW[p.role]
-    const sameRole = playersByRole[p.role]
-    const idx = sameRole.indexOf(p)
-    const count = sameRole.length
+    const playersAtRow = playersByRow[row]
+    const idx = playersAtRow.indexOf(p)
+    const count = playersAtRow.length
 
     // Spread horizontally: single player at center, multiple spread across width
     const col = count === 1 ? 2 : 0.8 + (idx / (count - 1)) * 2.4
