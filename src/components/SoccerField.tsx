@@ -29,11 +29,24 @@ const ROLE_POSITIONS: Record<MantraRole, { row: number; col: number; color: stri
 }
 
 export function SoccerField({ teamName, formation, players, totalScore }: SoccerFieldProps) {
-  // Position players on the field based on their primary role.
-  const positioned = players.map((p) => ({
-    ...p,
-    pos: ROLE_POSITIONS[p.role] || { row: 2, col: 2, color: 'bg-gray-100 border-gray-300' },
-  }))
+  // Position players on the field based on their primary role, spreading horizontally
+  // to avoid overlap when multiple players share the same role.
+  const positioned = players.map((p, idx) => {
+    const basePos = ROLE_POSITIONS[p.role] || { row: 2, col: 2, color: 'bg-gray-100 border-gray-300' }
+
+    // Count how many players before this one have the same role to spread them horizontally.
+    const sameRoleBefore = players.slice(0, idx).filter((x) => x.role === p.role).length
+    const totalSameRole = players.filter((x) => x.role === p.role).length
+
+    // Spread across columns: for N players of same role, offset each by ±(N-1)*0.3 around baseCol
+    const offset = totalSameRole === 1 ? 0 : ((sameRoleBefore + 1) - (totalSameRole + 1) / 2) * 0.4
+    const col = Math.max(0.5, Math.min(3.5, basePos.col + offset))
+
+    return {
+      ...p,
+      pos: { ...basePos, col },
+    }
+  })
 
   return (
     <div className="rounded-lg border-2 border-(--color-border) bg-(--color-surface-2) p-4">
