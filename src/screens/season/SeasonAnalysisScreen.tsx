@@ -57,6 +57,16 @@ function LeagueAnalysis({ myTeam }: { myTeam: LeagueTeam }) {
   const { season, activeLeague } = useSeason()
   const league = activeLeague!
 
+  // Filter gameweeks to league's tournament window
+  const leagueGameweeks = useMemo(() => {
+    return season.gameweeks.filter((gw) => {
+      const inRange =
+        (!league.startGameweek || gw.number >= league.startGameweek) &&
+        (!league.endGameweek || gw.number <= league.endGameweek)
+      return inRange
+    })
+  }, [season.gameweeks, league.startGameweek, league.endGameweek])
+
   const myRoster = useMemo(
     () => rosterPlayers(myTeam, season.players),
     [myTeam, season.players],
@@ -70,34 +80,34 @@ function LeagueAnalysis({ myTeam }: { myTeam: LeagueTeam }) {
   )
 
   const myFormation = useMemo(
-    () => teamBestFormation(myRoster, season.gameweeks),
-    [myRoster, season.gameweeks],
+    () => teamBestFormation(myRoster, leagueGameweeks),
+    [myRoster, leagueGameweeks],
   )
   const weekly = useMemo(
-    () => teamWeeklyPoints(season.gameweeks, myRoster),
-    [season.gameweeks, myRoster],
+    () => teamWeeklyPoints(leagueGameweeks, myRoster),
+    [leagueGameweeks, myRoster],
   )
   const bench = useMemo(
-    () => benchCandidates(myRoster, season.gameweeks),
-    [myRoster, season.gameweeks],
+    () => benchCandidates(myRoster, leagueGameweeks),
+    [myRoster, leagueGameweeks],
   )
 
   const rosteredIds = useMemo(() => rosteredPlayerIds(league), [league])
   const targets = useMemo(
-    () => tradeTargets(myRoster, season.players, rosteredIds, season.gameweeks),
-    [myRoster, season.players, rosteredIds, season.gameweeks],
+    () => tradeTargets(myRoster, season.players, rosteredIds, leagueGameweeks),
+    [myRoster, season.players, rosteredIds, leagueGameweeks],
   )
 
   const needs = useMemo(
-    () => opponentNeeds(opponents, season.gameweeks),
-    [opponents, season.gameweeks],
+    () => opponentNeeds(opponents, leagueGameweeks),
+    [opponents, leagueGameweeks],
   )
   const myBench = myFormation
     ? myFormation.bench
     : myRoster
   const benchAssets = useMemo(
-    () => benchAssetsForTrade(myBench, season.gameweeks, needs),
-    [myBench, season.gameweeks, needs],
+    () => benchAssetsForTrade(myBench, leagueGameweeks, needs),
+    [myBench, leagueGameweeks, needs],
   )
 
   const lastWeek = weekly[weekly.length - 1]
@@ -154,7 +164,7 @@ function LeagueAnalysis({ myTeam }: { myTeam: LeagueTeam }) {
 
         <section>
           <h2 className="mb-2 text-sm font-semibold">La tua formazione migliore</h2>
-          <FormationCard formation={myFormation} gameweeks={season.gameweeks} highlight teamName={myTeam.name} />
+          <FormationCard formation={myFormation} gameweeks={leagueGameweeks} highlight teamName={myTeam.name} />
         </section>
 
         <section>
@@ -237,7 +247,7 @@ function LeagueAnalysis({ myTeam }: { myTeam: LeagueTeam }) {
             <h2 className="mb-2 text-sm font-semibold">Formazioni degli avversari</h2>
             <div className="space-y-2">
               {opponents.map(({ team, roster }) => (
-                <OpponentFormation key={team.id} team={team} roster={roster} gameweeks={season.gameweeks} />
+                <OpponentFormation key={team.id} team={team} roster={roster} gameweeks={leagueGameweeks} />
               ))}
             </div>
           </section>

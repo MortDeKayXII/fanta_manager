@@ -368,6 +368,10 @@ export interface League {
   name: string
   created_at: number
   teams: LeagueTeam[]
+  /** First gameweek of the league (e.g., 3 if the league started in giornata 3). */
+  startGameweek?: number
+  /** Last gameweek of the league (e.g., 38 for a full season, or 20 for a mid-season cup). */
+  endGameweek?: number
 }
 
 /** The whole season-tracking dataset. One per browser, no multi-session switcher. */

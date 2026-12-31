@@ -23,6 +23,7 @@ export function SeasonLeaguesScreen() {
     importLeagueRoster,
     setTeamIsMe,
     resolveSlot,
+    setLeagueGameweekRange,
   } = useSeason()
 
   const [newLeagueName, setNewLeagueName] = useState('')
@@ -124,8 +125,46 @@ export function SeasonLeaguesScreen() {
         {activeLeague && (
           <>
             <section>
+              <h2 className="mb-3 text-sm font-semibold">
+                Impostazioni lega — <span className="text-(--color-fg-muted)">{activeLeague.name}</span>
+              </h2>
+              <div className="rounded-lg border border-(--color-border) bg-(--color-surface) p-3 space-y-2 mb-4">
+                <label className="flex items-center gap-2 text-sm">
+                  <span className="w-32 text-(--color-fg-subtle)">Giornata inizio</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={38}
+                    value={activeLeague.startGameweek ?? ''}
+                    onChange={(e) => {
+                      const start = e.target.value ? Number(e.target.value) : undefined
+                      setLeagueGameweekRange(activeLeague.id, start, activeLeague.endGameweek)
+                    }}
+                    placeholder="1"
+                    className="h-7 w-16 rounded border border-(--color-border) bg-(--color-surface-2) px-2 text-sm"
+                  />
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <span className="w-32 text-(--color-fg-subtle)">Giornata fine</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={38}
+                    value={activeLeague.endGameweek ?? ''}
+                    onChange={(e) => {
+                      const end = e.target.value ? Number(e.target.value) : undefined
+                      setLeagueGameweekRange(activeLeague.id, activeLeague.startGameweek, end)
+                    }}
+                    placeholder="38"
+                    className="h-7 w-16 rounded border border-(--color-border) bg-(--color-surface-2) px-2 text-sm"
+                  />
+                </label>
+              </div>
+            </section>
+
+            <section>
               <h2 className="mb-2 text-sm font-semibold">
-                Importa le rose — <span className="text-(--color-fg-muted)">{activeLeague.name}</span>
+                Importa le rose
               </h2>
               <div
                 onDragOver={(e) => {

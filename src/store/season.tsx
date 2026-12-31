@@ -84,6 +84,7 @@ interface SeasonContextValue {
   renameLeague: (leagueId: string, name: string) => void
   deleteLeague: (leagueId: string) => void
   setActiveLeague: (leagueId: string) => void
+  setLeagueGameweekRange: (leagueId: string, startGameweek?: number, endGameweek?: number) => void
 
   /** Replaces every team+roster in a league from a freshly parsed roster file,
    *  resolving names against the global player list. Carries over the
@@ -210,6 +211,14 @@ export function SeasonProvider({ children }: { children: ReactNode }) {
         setSeason((s) => ({
           ...s,
           leagues: s.leagues.map((l) => (l.id === leagueId ? { ...l, name: name.trim() || l.name } : l)),
+        })),
+
+      setLeagueGameweekRange: (leagueId, startGameweek, endGameweek) =>
+        setSeason((s) => ({
+          ...s,
+          leagues: s.leagues.map((l) =>
+            l.id === leagueId ? { ...l, startGameweek, endGameweek } : l,
+          ),
         })),
 
       deleteLeague: (leagueId) =>
