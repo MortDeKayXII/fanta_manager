@@ -315,7 +315,7 @@ function FormationCard({
         formation={formation.formation.label}
         players={formation.starters.map((s) => ({
           name: s.player.name,
-          role: s.player.roles[0],
+          roles: s.player.roles,
           score: s.score,
         }))}
         totalScore={formation.totalScore}

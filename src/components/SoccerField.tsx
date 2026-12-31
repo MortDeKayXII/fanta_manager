@@ -3,7 +3,7 @@ import type { MantraRole } from '@/types'
 
 interface FieldPlayer {
   name: string
-  role: MantraRole
+  roles: MantraRole[] // All eligible roles
   score: number
 }
 
@@ -51,12 +51,12 @@ export function SoccerField({ teamName, formation, players, totalScore }: Soccer
     )
   }
 
-  // Assign players to slots using their primary role
+  // Assign players to slots using all their available roles
   const positioned: { player: FieldPlayer; x: number; y: number }[] = []
   const occupiedSlots = new Set<number>()
 
   for (const player of players) {
-    const slotIdx = findBestSlot(formation, [player.role], occupiedSlots)
+    const slotIdx = findBestSlot(formation, player.roles, occupiedSlots)
     if (slotIdx >= 0) {
       const slot = positions[slotIdx]
       positioned.push({
@@ -108,11 +108,11 @@ export function SoccerField({ teamName, formation, players, totalScore }: Soccer
               style={{ left: `${p.x}%`, top: `${(p.y / 60) * 100}%` }}
             >
               <div
-                className={`flex h-12 w-12 flex-col items-center justify-center rounded-full border-2 ${ROLE_COLOR[p.player.role]} shadow-sm`}
+                className={`flex h-12 w-12 flex-col items-center justify-center rounded-full border-2 ${ROLE_COLOR[p.player.roles[0]]} shadow-sm`}
                 title={p.player.name}
               >
                 <span className="text-sm font-bold">{p.player.score.toFixed(1)}</span>
-                <span className="text-[10px] font-semibold text-gray-700">{p.player.role}</span>
+                <span className="text-[10px] font-semibold text-gray-700">{p.player.roles[0]}</span>
               </div>
               <div className="mt-1.5 w-16 truncate text-center text-[10px] font-medium text-(--color-fg-muted)">
                 {p.player.name}
