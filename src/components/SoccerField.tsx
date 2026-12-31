@@ -133,12 +133,13 @@ export function SoccerField({ teamName, formation, players, totalScore }: Soccer
                 style={{ left: `${pct.x}%`, top: `${pct.y}%` }}
               >
                 <div
-                  className={`flex h-10 w-10 flex-col items-center justify-center rounded-full border-2 ${p.pos.color} text-[10px] font-bold leading-tight shadow-sm`}
+                  className={`flex h-12 w-12 flex-col items-center justify-center rounded-full border-2 ${p.pos.color} shadow-sm`}
+                  title={p.name}
                 >
-                  <span>{p.role}</span>
-                  <span className="text-xs">{p.score}</span>
+                  <span className="text-sm font-bold">{p.score.toFixed(1)}</span>
+                  <span className="text-[10px] font-semibold text-gray-700">{p.role}</span>
                 </div>
-                <div className="mt-1 w-14 truncate text-center text-[9px] text-(--color-fg-muted)">
+                <div className="mt-1.5 w-16 truncate text-center text-[10px] font-medium text-(--color-fg-muted)">
                   {p.name}
                 </div>
               </div>
