@@ -50,12 +50,29 @@ export function SoccerField({ teamName, formation, players, totalScore }: Soccer
     )
   }
 
-  // Map the 11 starters directly to the formation's 11 positions (index 0→position 0, etc.)
-  const positioned = players.slice(0, 11).map((player, idx) => ({
-    player,
-    x: positions[idx].x,
-    y: positions[idx].y,
-  }))
+  // Reorganize starters into tactical order matching formation positions
+  // Position 0: Por, Positions 1-3: Defenders, Positions 4-7: Midfielders, Positions 8-9: Attacking, Position 10: Striker
+  const defRoles: MantraRole[] = ['Dc', 'B', 'Dd', 'Ds', 'E']
+  const midRoles: MantraRole[] = ['M', 'C']
+  const attRoles: MantraRole[] = ['T', 'W', 'A']
+  const strRoles: MantraRole[] = ['Pc']
+
+  const gk = players.find((p) => p.roles.includes('Por'))
+  const defenders = players.filter((p) => p.roles.some((r) => defRoles.includes(r)) && p !== gk).slice(0, 3)
+  const midfielders = players.filter((p) => p.roles.some((r) => midRoles.includes(r)) && ![gk, ...defenders].includes(p)).slice(0, 4)
+  const attacking = players.filter((p) => p.roles.some((r) => attRoles.includes(r)) && ![gk, ...defenders, ...midfielders].includes(p)).slice(0, 2)
+  const striker = players.find((p) => p.roles.some((r) => strRoles.includes(r)) && ![gk, ...defenders, ...midfielders, ...attacking].includes(p))
+
+  const orderedStarters = [gk, ...defenders, ...midfielders, ...attacking, striker].filter(Boolean)
+
+  // Map tactically ordered starters to formation positions
+  const positioned = orderedStarters
+    .filter((p): p is FieldPlayer => p !== undefined)
+    .map((player, idx) => ({
+      player,
+      x: positions[idx]?.x ?? 50,
+      y: positions[idx]?.y ?? 30,
+    }))
 
   return (
     <div className="rounded-lg border-2 border-(--color-border) bg-(--color-surface-2) p-4">
