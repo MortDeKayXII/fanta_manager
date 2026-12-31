@@ -16,6 +16,7 @@ import { SeasonPlayersScreen } from '@/screens/season/SeasonPlayersScreen'
 import { SeasonMatchdaysScreen } from '@/screens/season/SeasonMatchdaysScreen'
 import { SeasonLeaguesScreen } from '@/screens/season/SeasonLeaguesScreen'
 import { SeasonAnalysisScreen } from '@/screens/season/SeasonAnalysisScreen'
+import { PlayerDetailScreen } from '@/screens/season/PlayerDetailScreen'
 
 function DraftRoot() {
   return (
@@ -57,6 +58,7 @@ const router = createBrowserRouter(
       children: [
         { index: true, element: <Navigate to="analysis" replace /> },
         { path: 'players', element: <SeasonPlayersScreen /> },
+        { path: 'players/:playerId', element: <PlayerDetailScreen /> },
         { path: 'matchdays', element: <SeasonMatchdaysScreen /> },
         { path: 'leagues', element: <SeasonLeaguesScreen /> },
         { path: 'analysis', element: <SeasonAnalysisScreen /> },

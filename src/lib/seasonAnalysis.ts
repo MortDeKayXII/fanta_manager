@@ -66,7 +66,10 @@ const TARGET_FORM_THRESHOLD = 6.3
 export function scoreOf(gameweeks: Gameweek[], player: SeasonPlayer): number {
   const form = recentForm(gameweeks, player, RECENT_WINDOW)
   if (form.avg !== undefined) {
-    // Player has played recently — use their form.
+    // Blend recent form with expected: 70% form, 30% expected (anchors volatile streaks)
+    if (player.stats.expected_fanta_vote !== undefined) {
+      return form.avg * 0.7 + player.stats.expected_fanta_vote * 0.3
+    }
     return form.avg
   }
   // Player has never played or hasn't played in RECENT_WINDOW (e.g., backup GK).
@@ -74,8 +77,16 @@ export function scoreOf(gameweeks: Gameweek[], player: SeasonPlayer): number {
     // Some gameweeks have been imported and this player never appeared — they're benched.
     return 0
   }
-  // No gameweeks imported yet — use the pre-computed average to keep the optimizer useful.
-  return player.stats.avg_fanta_vote ?? player.stats.avg_vote ?? 6
+  // No gameweeks imported yet — blend expected (stability) with actual avg (performance signal).
+  const base = player.stats.expected_fanta_vote ?? player.stats.avg_fanta_vote ?? player.stats.avg_vote ?? 6
+  const actual = player.stats.avg_fanta_vote
+  if (actual !== undefined && player.stats.expected_fanta_vote !== undefined) {
+    const blended = player.stats.expected_fanta_vote * 0.6 + actual * 0.4
+    // Small bonus for reliability: up to +0.3 for 30+ appearances
+    const appBonus = Math.min((player.stats.appearances ?? 0) / 100, 0.3)
+    return blended + appBonus
+  }
+  return base
 }
 
 export function teamBestFormation(

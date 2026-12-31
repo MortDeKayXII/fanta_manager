@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { AlertTriangle, FileUp, Merge, Replace, X } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
 
 import { ClubBadge } from '@/components/badges'
@@ -282,6 +283,7 @@ export function SeasonPlayersScreen() {
 
 function PlayerList({ players }: { players: import('@/types').SeasonPlayer[] }) {
   const [query, setQuery] = useState('')
+  const navigate = useNavigate()
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -317,7 +319,11 @@ function PlayerList({ players }: { players: import('@/types').SeasonPlayer[] }) 
 
       <div className="divide-y divide-(--color-border) overflow-hidden rounded-lg border border-(--color-border) bg-(--color-surface)">
         {shown.map((p) => (
-          <div key={p.id} className="flex items-center gap-2 px-3 py-1.5 text-sm">
+          <div
+            key={p.id}
+            onClick={() => navigate(`/season/players/${p.id}`)}
+            className="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-sm hover:bg-(--color-surface-2)"
+          >
             <span className="min-w-0 flex-1 truncate">{p.name}</span>
             <ClubBadge club={p.real_team} />
             <span className="w-16 shrink-0 text-right font-mono text-[11px] text-(--color-fg-subtle)">
