@@ -1,53 +1,37 @@
 import { useMemo, useState } from 'react'
-import { ChevronDown, Flame, TrendingDown, Users } from 'lucide-react'
+import { Check, Flame, Minus, TrendingDown, Users } from 'lucide-react'
 import clsx from 'clsx'
+import { useNavigate } from 'react-router-dom'
 
 import { ClubBadge } from '@/components/badges'
 import { SoccerField } from '@/components/SoccerField'
-import { EmptyState, StatTile } from '@/components/meters'
+import { EmptyState } from '@/components/meters'
 import type { BestFormationResult } from '@/lib/formationOptimizer'
 import {
-  benchAssetsForTrade,
-  benchCandidates,
+  bestRolePercentile,
   opponentNeeds,
   rosterPlayers,
   rosteredPlayerIds,
   scoreOf,
   teamBestFormation,
   teamWeeklyPoints,
-  THRESHOLDS,
   tradeTargets,
 } from '@/lib/seasonAnalysis'
 import { useSeason } from '@/store/season'
-import type { LeagueTeam, SeasonPlayer } from '@/types'
+import type { Gameweek, LeagueTeam, SeasonPlayer } from '@/types'
 
 export function SeasonAnalysisScreen() {
   const { season, activeLeague } = useSeason()
 
   if (season.players.length === 0) {
-    return (
-      <Centered
-        title="Nessun dato ancora"
-        hint='Importa prima la lista giocatori in "Giocatori".'
-      />
-    )
+    return <Centered title="Nessun dato ancora" hint='Importa prima la lista giocatori in "Giocatori".' />
   }
   if (!activeLeague) {
-    return (
-      <Centered
-        title="Nessuna lega selezionata"
-        hint='Crea o seleziona una lega in "Leghe", poi importa le rose.'
-      />
-    )
+    return <Centered title="Nessuna lega selezionata" hint='Crea o seleziona una lega in "Leghe", poi importa le rose.' />
   }
   const myTeam = activeLeague.teams.find((t) => t.isMe)
   if (!myTeam) {
-    return (
-      <Centered
-        title="Segna la tua squadra"
-        hint={`In "Leghe", apri ${activeLeague.name} e indica quale squadra è la tua.`}
-      />
-    )
+    return <Centered title="Segna la tua squadra" hint={`In "Leghe", apri ${activeLeague.name} e indica quale squadra è la tua.`} />
   }
 
   return <LeagueAnalysis myTeam={myTeam} />
@@ -56,21 +40,19 @@ export function SeasonAnalysisScreen() {
 function LeagueAnalysis({ myTeam }: { myTeam: LeagueTeam }) {
   const { season, activeLeague } = useSeason()
   const league = activeLeague!
+  const [tab, setTab] = useState<'my' | 'opp'>('my')
 
-  // Filter gameweeks to league's tournament window
   const leagueGameweeks = useMemo(() => {
     return season.gameweeks.filter((gw) => {
-      const inRange =
+      return (
         (!league.startGameweek || gw.number >= league.startGameweek) &&
         (!league.endGameweek || gw.number <= league.endGameweek)
-      return inRange
+      )
     })
   }, [season.gameweeks, league.startGameweek, league.endGameweek])
 
-  const myRoster = useMemo(
-    () => rosterPlayers(myTeam, season.players),
-    [myTeam, season.players],
-  )
+  const myRoster = useMemo(() => rosterPlayers(myTeam, season.players), [myTeam, season.players])
+
   const opponents = useMemo(
     () =>
       league.teams
@@ -79,217 +61,478 @@ function LeagueAnalysis({ myTeam }: { myTeam: LeagueTeam }) {
     [league.teams, myTeam.id, season.players],
   )
 
-  const myFormation = useMemo(
-    () => teamBestFormation(myRoster, leagueGameweeks),
-    [myRoster, leagueGameweeks],
-  )
-  const weekly = useMemo(
-    () => teamWeeklyPoints(leagueGameweeks, myRoster),
-    [leagueGameweeks, myRoster],
-  )
-  const bench = useMemo(
-    () => benchCandidates(myRoster, leagueGameweeks),
-    [myRoster, leagueGameweeks],
-  )
+  const myFormation = useMemo(() => teamBestFormation(myRoster, leagueGameweeks), [myRoster, leagueGameweeks])
+
+  const weekly = useMemo(() => teamWeeklyPoints(leagueGameweeks, myRoster), [leagueGameweeks, myRoster])
 
   const rosteredIds = useMemo(() => rosteredPlayerIds(league), [league])
-  const targets = useMemo(
-    () => tradeTargets(myRoster, season.players, rosteredIds, leagueGameweeks),
-    [myRoster, season.players, rosteredIds, leagueGameweeks],
+
+  const needs = useMemo(() => opponentNeeds(opponents, leagueGameweeks), [opponents, leagueGameweeks])
+
+  const starterIds = useMemo(
+    () => new Set(myFormation?.starters.map((s) => s.player.id) ?? []),
+    [myFormation],
   )
 
-  const needs = useMemo(
-    () => opponentNeeds(opponents, leagueGameweeks),
-    [opponents, leagueGameweeks],
-  )
-  const myBench = myFormation
-    ? myFormation.bench
-    : myRoster
-  const benchAssets = useMemo(
-    () => benchAssetsForTrade(myBench, leagueGameweeks, needs),
-    [myBench, leagueGameweeks, needs],
-  )
+  // Bench players >= 60th percentile (trade assets)
+  const myTradeAssets = useMemo(() => {
+    return myRoster
+      .filter((p) => !starterIds.has(p.id))
+      .filter((p) => bestRolePercentile(p, season.players) >= 60)
+      .map((p) => ({
+        player: p,
+        pct: bestRolePercentile(p, season.players),
+        wantedBy: needs
+          .filter(({ weakRoles }) => p.roles.some((r) => weakRoles.includes(r)))
+          .map(({ team }) => team.name),
+      }))
+      .sort((a, b) => b.pct - a.pct)
+  }, [myRoster, starterIds, season.players, needs])
 
-  const lastWeek = weekly[weekly.length - 1]
-  const avgWeekly =
-    weekly.length > 0
-      ? Math.round((weekly.reduce((s, w) => s + w.total, 0) / weekly.length) * 100) / 100
-      : undefined
+  const enrichedTargets = useMemo(() => {
+    return tradeTargets(myRoster, season.players, rosteredIds, leagueGameweeks).map((t) => ({
+      ...t,
+      pct: bestRolePercentile(t.player, season.players),
+    }))
+  }, [myRoster, season.players, rosteredIds, leagueGameweeks])
 
   return (
     <div className="h-full overflow-auto p-4">
       <div className="mx-auto max-w-5xl space-y-6">
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <StatTile
-            label="Giocatori in rosa"
-            value={myRoster.length}
-            hint={`lega: ${league.name}`}
-          />
-          <StatTile
-            label="Ultima giornata"
-            value={lastWeek ? `${lastWeek.total}` : '—'}
-            hint={lastWeek ? `giornata ${lastWeek.gameweek} · ${lastWeek.playersScored} in campo` : 'nessuna giornata'}
-          />
-          <StatTile label="Media a giornata" value={avgWeekly ?? '—'} />
-          <StatTile
-            label="Da valutare in panchina"
-            value={bench.length}
-            tone={bench.length > 0 ? 'warn' : 'neutral'}
-          />
+        {/* Tab switcher */}
+        <div className="flex gap-2">
+          {(['my', 'opp'] as const).map((t) => (
+            <button
+              key={t}
+              onClick={() => setTab(t)}
+              className={clsx(
+                'rounded-full px-4 py-1.5 text-sm font-medium transition-colors',
+                tab === t
+                  ? 'bg-(--color-brand) text-(--color-brand-fg)'
+                  : 'border border-(--color-border) text-(--color-fg-muted) hover:bg-(--color-surface-2)',
+              )}
+            >
+              {t === 'my' ? 'La mia squadra' : 'Avversari'}
+            </button>
+          ))}
         </div>
 
-        {weekly.length > 0 && (
-          <section>
-            <h2 className="mb-2 text-sm font-semibold">Andamento punti per giornata</h2>
-            <div className="rounded-lg border border-(--color-border) bg-(--color-surface) p-4">
-              <div className="flex items-end gap-1.5" style={{ height: 96 }}>
-                {weekly.map((w) => {
-                  const max = Math.max(1, ...weekly.map((x) => x.total))
-                  const h = Math.max(4, (w.total / max) * 100)
-                  return (
-                    <div key={w.gameweek} className="flex flex-1 flex-col items-center gap-1">
-                      <div
-                        className="w-full rounded-t"
-                        style={{ height: `${h}%`, background: 'var(--color-brand)' }}
-                        title={`Giornata ${w.gameweek}: ${w.total} pt`}
-                      />
-                      <span className="text-[10px] text-(--color-fg-subtle)">{w.gameweek}</span>
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
-          </section>
-        )}
-
-        <section>
-          <h2 className="mb-2 text-sm font-semibold">La tua formazione migliore</h2>
-          <FormationCard formation={myFormation} gameweeks={leagueGameweeks} highlight teamName={myTeam.name} />
-        </section>
-
-        <section>
-          <header className="mb-2 flex items-center gap-2">
-            <TrendingDown size={15} className="text-(--color-warn)" />
-            <h2 className="text-sm font-semibold">
-              Da valutare in panchina — tuoi giocatori sotto forma
-            </h2>
-          </header>
-          <p className="mb-2 text-[11px] text-(--color-fg-subtle)">
-            Media fantavoto {'<'} {THRESHOLDS.benchForm} nelle ultime {THRESHOLDS.window}{' '}
-            giornate giocate, oppure nessuna presenza recente.
-          </p>
-          <ListTable
-            rows={bench.map((b) => ({
-              name: b.player.name,
-              team: b.player.real_team,
-              roles: b.player.roles.join(', '),
-              value: b.reason === 'not_playing' ? 'non gioca' : `${b.form.avg} (${b.form.played}g)`,
-            }))}
-            emptyLabel="Nessun giocatore sotto forma: la rosa sta rendendo."
+        {tab === 'my' ? (
+          <MyTeamTab
+            myTeam={myTeam}
+            myRoster={myRoster}
+            myFormation={myFormation}
+            leagueGameweeks={leagueGameweeks}
+            weekly={weekly}
+            myTradeAssets={myTradeAssets}
+            enrichedTargets={enrichedTargets}
+            starterIds={starterIds}
           />
-        </section>
-
-        <section>
-          <header className="mb-2 flex items-center gap-2">
-            <Flame size={15} className="text-(--color-brand)" />
-            <h2 className="text-sm font-semibold">Obiettivi per te</h2>
-          </header>
-          <p className="mb-2 text-[11px] text-(--color-fg-subtle)">
-            Svincolati (non in nessuna rosa della lega) in forma (media fantavoto ≥{' '}
-            {THRESHOLDS.targetForm}) nei ruoli dove la tua rosa rende meno.
-          </p>
-          <ListTable
-            rows={targets.map((t) => ({
-              name: t.player.name,
-              team: t.player.real_team,
-              roles: t.player.roles.join(', '),
-              value: `${t.form.avg} (${t.form.played}g)`,
-            }))}
-            emptyLabel="Nessun obiettivo evidente al momento."
+        ) : (
+          <OpponentsTab
+            opponents={opponents}
+            leagueGameweeks={leagueGameweeks}
+            allPlayers={season.players}
           />
-        </section>
-
-        {benchAssets.length > 0 && (
-          <section>
-            <header className="mb-2 flex items-center gap-2">
-              <Users size={15} className="text-(--color-brand)" />
-              <h2 className="text-sm font-semibold">
-                I tuoi giocatori utili ai tuoi avversari
-              </h2>
-            </header>
-            <p className="mb-2 text-[11px] text-(--color-fg-subtle)">
-              Fuori dalla tua formazione migliore, in forma, in un ruolo dove un avversario
-              è debole — possibili monete di scambio.
-            </p>
-            <div className="overflow-auto rounded-lg border border-(--color-border) bg-(--color-surface)">
-              <table className="w-full text-sm">
-                <tbody>
-                  {benchAssets.map((a) => (
-                    <tr key={a.player.id} className="border-t border-(--color-border) first:border-t-0">
-                      <td className="px-3 py-1.5">{a.player.name}</td>
-                      <td className="px-3 py-1.5">
-                        <ClubBadge club={a.player.real_team} />
-                      </td>
-                      <td className="px-3 py-1.5 text-right tabular-nums">{a.form.avg}</td>
-                      <td className="px-3 py-1.5 text-[11px] text-(--color-fg-subtle)">
-                        utile a: {[...new Set(a.wantedBy.map((w) => w.team.name))].join(', ')}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        )}
-
-        {opponents.length > 0 && (
-          <section>
-            <h2 className="mb-2 text-sm font-semibold">Formazioni degli avversari</h2>
-            <div className="space-y-2">
-              {opponents.map(({ team, roster }) => (
-                <OpponentFormation key={team.id} team={team} roster={roster} gameweeks={leagueGameweeks} />
-              ))}
-            </div>
-          </section>
         )}
       </div>
     </div>
   )
 }
 
-function OpponentFormation({
-  team,
-  roster,
-  gameweeks,
+function MyTeamTab({
+  myTeam,
+  myRoster,
+  myFormation,
+  leagueGameweeks,
+  weekly,
+  myTradeAssets,
+  enrichedTargets,
+  starterIds,
 }: {
-  team: LeagueTeam
-  roster: SeasonPlayer[]
-  gameweeks: import('@/types').Gameweek[]
+  myTeam: LeagueTeam
+  myRoster: SeasonPlayer[]
+  myFormation: BestFormationResult | undefined
+  leagueGameweeks: Gameweek[]
+  weekly: { gameweek: number; total: number; playersScored: number }[]
+  myTradeAssets: { player: SeasonPlayer; pct: number; wantedBy: string[] }[]
+  enrichedTargets: { player: SeasonPlayer; form: ReturnType<typeof import('@/lib/seasonAnalysis').recentForm>; pct: number }[]
+  starterIds: Set<string>
 }) {
-  const [open, setOpen] = useState(false)
-  const formation = useMemo(() => teamBestFormation(roster, gameweeks), [roster, gameweeks])
+  const navigate = useNavigate()
+
+  const rosterWithScores = useMemo(() => {
+    return myRoster
+      .map((p) => ({ player: p, score: scoreOf(leagueGameweeks, p) }))
+      .sort((a, b) => b.score - a.score)
+  }, [myRoster, leagueGameweeks])
 
   return (
-    <div className="rounded-lg border border-(--color-border) bg-(--color-surface)">
-      <button
-        onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm"
-      >
-        <ChevronDown size={14} className={clsx('shrink-0 transition-transform', !open && '-rotate-90')} />
-        <span className="font-medium">{team.name}</span>
-        <span className="text-xs text-(--color-fg-subtle)">
-          {formation ? formation.formation.label : 'rosa incompleta'}
-        </span>
-        <span className="ml-auto text-xs tabular-nums text-(--color-fg-subtle)">
-          {formation ? `${formation.totalScore.toFixed(1)} pt stimati` : ''}
-        </span>
-      </button>
-      {open && (
-        <div className="border-t border-(--color-border) p-3">
-          <FormationCard formation={formation} gameweeks={gameweeks} teamName={team.name} />
-        </div>
+    <>
+      {/* Weekly chart */}
+      {weekly.length > 0 && (
+        <section>
+          <h2 className="mb-2 text-sm font-semibold">Andamento punti per giornata</h2>
+          <div className="rounded-lg border border-(--color-border) bg-(--color-surface) p-4">
+            <div className="flex items-end gap-1.5" style={{ height: 96 }}>
+              {weekly.map((w) => {
+                const max = Math.max(1, ...weekly.map((x) => x.total))
+                const h = Math.max(4, (w.total / max) * 100)
+                return (
+                  <div key={w.gameweek} className="flex flex-1 flex-col items-center gap-1">
+                    <div
+                      className="w-full rounded-t"
+                      style={{ height: `${h}%`, background: 'var(--color-brand)' }}
+                      title={`Giornata ${w.gameweek}: ${w.total} pt`}
+                    />
+                    <span className="text-[10px] text-(--color-fg-subtle)">{w.gameweek}</span>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        </section>
       )}
-    </div>
+
+      {/* Roster completo */}
+      <section>
+        <h2 className="mb-2 text-sm font-semibold">Rosa completa</h2>
+        <div className="overflow-x-auto rounded-lg border border-(--color-border) bg-(--color-surface)">
+          <table className="w-full text-sm">
+            <thead className="border-b border-(--color-border) bg-(--color-surface-2)">
+              <tr>
+                <th className="px-3 py-2 text-left text-xs font-semibold text-(--color-fg-subtle)">Nome</th>
+                <th className="px-3 py-2 text-left text-xs font-semibold text-(--color-fg-subtle)">Club</th>
+                <th className="px-3 py-2 text-left text-xs font-semibold text-(--color-fg-subtle)">Ruoli</th>
+                <th className="px-3 py-2 text-right text-xs font-semibold text-(--color-fg-subtle)">Pres.</th>
+                <th className="px-3 py-2 text-right text-xs font-semibold text-(--color-fg-subtle)">FMV</th>
+                <th className="px-3 py-2 text-right text-xs font-semibold text-(--color-fg-subtle)">FMV Att.</th>
+                <th className="px-3 py-2 text-right text-xs font-semibold text-(--color-fg-subtle)">Score</th>
+                <th className="px-3 py-2 text-center text-xs font-semibold text-(--color-fg-subtle)">XI</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rosterWithScores.map(({ player: p, score }) => {
+                const scoreColor =
+                  score === 0
+                    ? 'var(--color-danger)'
+                    : score > 6.5
+                      ? 'var(--color-ok)'
+                      : score >= 5.5
+                        ? 'var(--color-warn)'
+                        : 'var(--color-danger)'
+                const inXI = starterIds.has(p.id)
+                return (
+                  <tr
+                    key={p.id}
+                    onClick={() => navigate(`/season/players/${p.id}`)}
+                    className="cursor-pointer border-t border-(--color-border) hover:bg-(--color-surface-2)"
+                  >
+                    <td className="px-3 py-1.5 font-medium">{p.name}</td>
+                    <td className="px-3 py-1.5"><ClubBadge club={p.real_team} /></td>
+                    <td className="px-3 py-1.5 font-mono text-xs text-(--color-fg-subtle)">{p.roles.join(', ')}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums text-xs">{p.stats.appearances ?? '—'}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums text-xs">{p.stats.avg_fanta_vote?.toFixed(2) ?? '—'}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums text-xs">{p.stats.expected_fanta_vote?.toFixed(2) ?? '—'}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums text-xs font-semibold" style={{ color: scoreColor }}>
+                      {score > 0 ? score.toFixed(2) : 'NP'}
+                    </td>
+                    <td className="px-3 py-1.5 text-center">
+                      {inXI ? (
+                        <Check size={13} style={{ color: 'var(--color-ok)' }} className="inline" />
+                      ) : (
+                        <Minus size={13} className="inline text-(--color-fg-subtle)" />
+                      )}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* Best formation */}
+      <section>
+        <h2 className="mb-2 text-sm font-semibold">La tua formazione migliore</h2>
+        <FormationCard formation={myFormation} gameweeks={leagueGameweeks} highlight teamName={myTeam.name} />
+      </section>
+
+      {/* Trade assets */}
+      <section>
+        <header className="mb-2 flex items-center gap-2">
+          <Users size={15} className="text-(--color-brand)" />
+          <h2 className="text-sm font-semibold">Asset da trattare — tuoi giocatori fuori XI ma di valore</h2>
+        </header>
+        <p className="mb-2 text-[11px] text-(--color-fg-subtle)">
+          Non in formazione titolare, ma al 60° percentile o superiore per FMV nel loro ruolo.
+        </p>
+        {myTradeAssets.length === 0 ? (
+          <EmptyState title="Nessun asset evidente fuori dalla formazione." />
+        ) : (
+          <div className="overflow-auto rounded-lg border border-(--color-border) bg-(--color-surface)">
+            <table className="w-full text-sm">
+              <tbody>
+                {myTradeAssets.map(({ player: p, pct, wantedBy }) => (
+                  <tr
+                    key={p.id}
+                    onClick={() => navigate(`/season/players/${p.id}`)}
+                    className="cursor-pointer border-t border-(--color-border) first:border-t-0 hover:bg-(--color-surface-2)"
+                  >
+                    <td className="px-3 py-1.5 font-medium">{p.name}</td>
+                    <td className="px-3 py-1.5"><ClubBadge club={p.real_team} /></td>
+                    <td className="px-3 py-1.5 font-mono text-xs text-(--color-fg-subtle)">{p.roles.join(', ')}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums text-xs">{p.stats.avg_fanta_vote?.toFixed(2) ?? '—'}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums text-xs" style={{ color: 'var(--color-ok)' }}>
+                      {pct}° pct
+                    </td>
+                    {wantedBy.length > 0 && (
+                      <td className="px-3 py-1.5 text-xs text-(--color-fg-subtle)">
+                        utile a: {wantedBy.join(', ')}
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* Trade targets */}
+      <section>
+        <header className="mb-2 flex items-center gap-2">
+          <Flame size={15} className="text-(--color-brand)" />
+          <h2 className="text-sm font-semibold">Obiettivi da acquistare</h2>
+        </header>
+        <p className="mb-2 text-[11px] text-(--color-fg-subtle)">
+          Svincolati o non-titolari in forma, nei ruoli dove la tua rosa rende meno.
+        </p>
+        {enrichedTargets.length === 0 ? (
+          <EmptyState title="Nessun obiettivo evidente al momento." />
+        ) : (
+          <div className="overflow-auto rounded-lg border border-(--color-border) bg-(--color-surface)">
+            <table className="w-full text-sm">
+              <tbody>
+                {enrichedTargets.map(({ player: p, form, pct }) => (
+                  <tr
+                    key={p.id}
+                    onClick={() => navigate(`/season/players/${p.id}`)}
+                    className="cursor-pointer border-t border-(--color-border) first:border-t-0 hover:bg-(--color-surface-2)"
+                  >
+                    <td className="px-3 py-1.5 font-medium">{p.name}</td>
+                    <td className="px-3 py-1.5"><ClubBadge club={p.real_team} /></td>
+                    <td className="px-3 py-1.5 font-mono text-xs text-(--color-fg-subtle)">{p.roles.join(', ')}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums text-xs">{form.avg?.toFixed(2) ?? '—'} ({form.played}g)</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums text-xs" style={{ color: 'var(--color-ok)' }}>
+                      {pct}° pct
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </>
+  )
+}
+
+function OpponentsTab({
+  opponents,
+  leagueGameweeks,
+  allPlayers,
+}: {
+  opponents: { team: LeagueTeam; roster: SeasonPlayer[] }[]
+  leagueGameweeks: Gameweek[]
+  allPlayers: SeasonPlayer[]
+}) {
+  const navigate = useNavigate()
+  const [selectedIdx, setSelectedIdx] = useState(0)
+
+  if (opponents.length === 0) {
+    return <EmptyState title="Nessun avversario in questa lega." />
+  }
+
+  const { team, roster } = opponents[Math.min(selectedIdx, opponents.length - 1)]
+  const formation = useMemo(() => teamBestFormation(roster, leagueGameweeks), [roster, leagueGameweeks])
+
+  const starterIds = useMemo(
+    () => new Set(formation?.starters.map((s) => s.player.id) ?? []),
+    [formation],
+  )
+
+  const rosterWithScores = useMemo(
+    () =>
+      roster
+        .map((p) => ({ player: p, score: scoreOf(leagueGameweeks, p) }))
+        .sort((a, b) => b.score - a.score),
+    [roster, leagueGameweeks],
+  )
+
+  const theirAssets = useMemo(() => {
+    return roster
+      .filter((p) => !starterIds.has(p.id))
+      .filter((p) => bestRolePercentile(p, allPlayers) >= 60)
+      .map((p) => ({ player: p, pct: bestRolePercentile(p, allPlayers) }))
+      .sort((a, b) => b.pct - a.pct)
+  }, [roster, starterIds, allPlayers])
+
+  const weakRoles = useMemo(() => {
+    const roleScores: Record<string, number[]> = {}
+    for (const p of roster) {
+      const s = scoreOf(leagueGameweeks, p)
+      for (const r of p.roles) {
+        roleScores[r] ??= []
+        roleScores[r].push(s)
+      }
+    }
+    return Object.entries(roleScores)
+      .filter(([, scores]) => scores.reduce((a, b) => a + b, 0) / scores.length < 6.5)
+      .map(([role]) => role)
+  }, [roster, leagueGameweeks])
+
+  return (
+    <>
+      {/* Opponent switcher */}
+      <div className="flex flex-wrap gap-1.5">
+        {opponents.map(({ team: t }, i) => (
+          <button
+            key={t.id}
+            onClick={() => setSelectedIdx(i)}
+            className={clsx(
+              'rounded-full border px-3 py-1 text-xs font-medium transition-colors',
+              selectedIdx === i
+                ? 'border-(--color-brand) bg-(--color-brand) text-(--color-brand-fg)'
+                : 'border-(--color-border) text-(--color-fg-muted) hover:bg-(--color-surface-2)',
+            )}
+          >
+            {t.name}
+          </button>
+        ))}
+      </div>
+
+      {/* Their roster */}
+      <section>
+        <h2 className="mb-2 text-sm font-semibold">Rosa di {team.name}</h2>
+        <div className="overflow-x-auto rounded-lg border border-(--color-border) bg-(--color-surface)">
+          <table className="w-full text-sm">
+            <thead className="border-b border-(--color-border) bg-(--color-surface-2)">
+              <tr>
+                <th className="px-3 py-2 text-left text-xs font-semibold text-(--color-fg-subtle)">Nome</th>
+                <th className="px-3 py-2 text-left text-xs font-semibold text-(--color-fg-subtle)">Club</th>
+                <th className="px-3 py-2 text-left text-xs font-semibold text-(--color-fg-subtle)">Ruoli</th>
+                <th className="px-3 py-2 text-right text-xs font-semibold text-(--color-fg-subtle)">FMV</th>
+                <th className="px-3 py-2 text-right text-xs font-semibold text-(--color-fg-subtle)">Score</th>
+                <th className="px-3 py-2 text-center text-xs font-semibold text-(--color-fg-subtle)">XI</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rosterWithScores.map(({ player: p, score }) => {
+                const scoreColor =
+                  score === 0
+                    ? 'var(--color-danger)'
+                    : score > 6.5
+                      ? 'var(--color-ok)'
+                      : score >= 5.5
+                        ? 'var(--color-warn)'
+                        : 'var(--color-danger)'
+                return (
+                  <tr
+                    key={p.id}
+                    onClick={() => navigate(`/season/players/${p.id}`)}
+                    className="cursor-pointer border-t border-(--color-border) hover:bg-(--color-surface-2)"
+                  >
+                    <td className="px-3 py-1.5 font-medium">{p.name}</td>
+                    <td className="px-3 py-1.5"><ClubBadge club={p.real_team} /></td>
+                    <td className="px-3 py-1.5 font-mono text-xs text-(--color-fg-subtle)">{p.roles.join(', ')}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums text-xs">{p.stats.avg_fanta_vote?.toFixed(2) ?? '—'}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums text-xs font-semibold" style={{ color: scoreColor }}>
+                      {score > 0 ? score.toFixed(2) : 'NP'}
+                    </td>
+                    <td className="px-3 py-1.5 text-center">
+                      {starterIds.has(p.id) ? (
+                        <Check size={13} style={{ color: 'var(--color-ok)' }} className="inline" />
+                      ) : (
+                        <Minus size={13} className="inline text-(--color-fg-subtle)" />
+                      )}
+                    </td>
+                  </tr>
+                )
+              })}
+              {rosterWithScores.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="px-3 py-4 text-center text-xs text-(--color-fg-subtle)">
+                    Rosa non importata.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* Their formation */}
+      <section>
+        <h2 className="mb-2 text-sm font-semibold">Formazione migliore di {team.name}</h2>
+        <FormationCard formation={formation} gameweeks={leagueGameweeks} teamName={team.name} />
+      </section>
+
+      {/* Their assets */}
+      {theirAssets.length > 0 && (
+        <section>
+          <header className="mb-2 flex items-center gap-2">
+            <Users size={15} className="text-(--color-brand)" />
+            <h2 className="text-sm font-semibold">I loro asset fuori XI</h2>
+          </header>
+          <p className="mb-2 text-[11px] text-(--color-fg-subtle)">
+            Non in formazione titolare, al 60° percentile o superiore — potenziale obiettivo di scambio.
+          </p>
+          <div className="overflow-auto rounded-lg border border-(--color-border) bg-(--color-surface)">
+            <table className="w-full text-sm">
+              <tbody>
+                {theirAssets.map(({ player: p, pct }) => (
+                  <tr
+                    key={p.id}
+                    onClick={() => navigate(`/season/players/${p.id}`)}
+                    className="cursor-pointer border-t border-(--color-border) first:border-t-0 hover:bg-(--color-surface-2)"
+                  >
+                    <td className="px-3 py-1.5 font-medium">{p.name}</td>
+                    <td className="px-3 py-1.5"><ClubBadge club={p.real_team} /></td>
+                    <td className="px-3 py-1.5 font-mono text-xs text-(--color-fg-subtle)">{p.roles.join(', ')}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums text-xs">{p.stats.avg_fanta_vote?.toFixed(2) ?? '—'}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums text-xs" style={{ color: 'var(--color-ok)' }}>
+                      {pct}° pct
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {/* Their weak roles */}
+      {weakRoles.length > 0 && (
+        <section>
+          <header className="mb-2 flex items-center gap-2">
+            <TrendingDown size={15} className="text-(--color-warn)" />
+            <h2 className="text-sm font-semibold">Dove sono deboli</h2>
+          </header>
+          <div className="flex flex-wrap gap-1.5">
+            {weakRoles.map((r) => (
+              <span
+                key={r}
+                className="rounded-full border px-2.5 py-1 text-xs font-medium"
+                style={{ color: 'var(--color-warn)', borderColor: 'var(--color-warn)', background: 'var(--color-warn-bg)' }}
+              >
+                {r}
+              </span>
+            ))}
+          </div>
+        </section>
+      )}
+    </>
   )
 }
 
@@ -300,7 +543,7 @@ function FormationCard({
   teamName,
 }: {
   formation: BestFormationResult | undefined
-  gameweeks: import('@/types').Gameweek[]
+  gameweeks: Gameweek[]
   highlight?: boolean
   teamName?: string
 }) {
@@ -334,22 +577,20 @@ function FormationCard({
           </span>
         </div>
         <div className="grid gap-1.5 sm:grid-cols-2">
-        {formation.starters
-          .slice()
-          .sort((a, b) => a.position.row - b.position.row)
-          .map(({ position, player, score }) => (
-            <div
-              key={position.id}
-              className="flex items-center gap-2 rounded bg-(--color-surface-2) px-2 py-1 text-xs"
-            >
-              <span className="w-14 shrink-0 font-mono text-(--color-fg-subtle)">
-                {position.label}
-              </span>
-              <span className="min-w-0 flex-1 truncate">{player.name}</span>
-              <ClubBadge club={player.real_team} />
-              <span className="w-10 shrink-0 text-right tabular-nums">{score}</span>
-            </div>
-          ))}
+          {formation.starters
+            .slice()
+            .sort((a, b) => a.position.row - b.position.row)
+            .map(({ position, player, score }) => (
+              <div
+                key={position.id}
+                className="flex items-center gap-2 rounded bg-(--color-surface-2) px-2 py-1 text-xs"
+              >
+                <span className="w-14 shrink-0 font-mono text-(--color-fg-subtle)">{position.label}</span>
+                <span className="min-w-0 flex-1 truncate">{player.name}</span>
+                <ClubBadge club={player.real_team} />
+                <span className="w-10 shrink-0 text-right tabular-nums">{score}</span>
+              </div>
+            ))}
         </div>
         {formation.bench.length > 0 && (
           <div className="mt-3 border-t border-(--color-border) pt-2">
@@ -360,48 +601,13 @@ function FormationCard({
                   key={p.id}
                   className="rounded bg-(--color-surface-3) px-1.5 py-0.5 text-[11px] text-(--color-fg-muted)"
                 >
-                  {p.name} ({scoreOf(gameweeks, p)})
+                  {p.name} ({scoreOf(gameweeks, p).toFixed(2)})
                 </span>
               ))}
             </div>
           </div>
         )}
       </div>
-    </div>
-  )
-}
-
-function ListTable({
-  rows,
-  emptyLabel,
-}: {
-  rows: { name: string; team: string; roles: string; value: string }[]
-  emptyLabel: string
-}) {
-  if (rows.length === 0) {
-    return <EmptyState title={emptyLabel} />
-  }
-  return (
-    <div className="overflow-auto rounded-lg border border-(--color-border) bg-(--color-surface)">
-      <table className="w-full text-sm">
-        <tbody>
-          {rows.map((r, i) => (
-            <tr key={i} className="border-t border-(--color-border) first:border-t-0">
-              <td className="px-3 py-1.5">
-                <Users size={11} className="mr-1.5 inline text-(--color-fg-subtle)" />
-                {r.name}
-              </td>
-              <td className="px-3 py-1.5">
-                <ClubBadge club={r.team} />
-              </td>
-              <td className="px-3 py-1.5 font-mono text-xs text-(--color-fg-subtle)">
-                {r.roles}
-              </td>
-              <td className="px-3 py-1.5 text-right tabular-nums">{r.value}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
     </div>
   )
 }

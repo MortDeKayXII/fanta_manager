@@ -1,11 +1,12 @@
 import { NavLink, Outlet } from 'react-router-dom'
 import clsx from 'clsx'
-import { ArrowLeft, LineChart, ListChecks, Trophy, Upload } from 'lucide-react'
+import { ArrowLeft, BarChart2, LineChart, ListChecks, Trophy, Upload } from 'lucide-react'
 
 import { useSeason } from '@/store/season'
 
 const NAV = [
   { to: '/season/players', label: 'Giocatori', icon: ListChecks },
+  { to: '/season/rankings', label: 'Classifiche', icon: BarChart2 },
   { to: '/season/matchdays', label: 'Giornate', icon: Upload },
   { to: '/season/leagues', label: 'Leghe', icon: Trophy },
   { to: '/season/analysis', label: 'Analisi', icon: LineChart, primary: true },

@@ -3,7 +3,7 @@ import { ChevronDown, ChevronUp } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 
 import { ClubBadge } from '@/components/badges'
-import { bestRolePercentile, percentileInPool } from '@/lib/seasonAnalysis'
+import { percentileInPool } from '@/lib/seasonAnalysis'
 import { useSeason } from '@/store/season'
 import { MANTRA_ROLES, type MantraRole } from '@/types'
 
