@@ -52,8 +52,8 @@ export function SoccerField({ teamName, formation, players, totalScore }: Soccer
 
   // Reorganize starters into tactical order matching formation positions
   // Position 0: Por, Positions 1-3: Defenders, Positions 4-7: Midfielders, Positions 8-9: Attacking, Position 10: Striker
-  const defRoles: MantraRole[] = ['Dc', 'B', 'Dd', 'Ds', 'E']
-  const midRoles: MantraRole[] = ['M', 'C']
+  const defRoles: MantraRole[] = ['Dc', 'B', 'Dd', 'Ds']
+  const midRoles: MantraRole[] = ['M', 'C', 'E']
   const attRoles: MantraRole[] = ['T', 'W', 'A']
   const strRoles: MantraRole[] = ['Pc']
 
