@@ -13,6 +13,7 @@ import {
   rolePercentile,
   rosterPlayers,
   rosteredPlayerIds,
+  scoreComponents,
   scoreOf,
   teamBestFormation,
   teamWeeklyPoints,
@@ -173,7 +174,7 @@ function MyTeamTab({
 
   const rosterWithScores = useMemo(() => {
     return myRoster
-      .map((p) => ({ player: p, score: scoreOf(leagueGameweeks, p) }))
+      .map((p) => { const c = scoreComponents(leagueGameweeks, p); return { player: p, score: c.score, components: c } })
       .sort((a, b) => b.score - a.score)
   }, [myRoster, leagueGameweeks])
 
@@ -219,10 +220,11 @@ function MyTeamTab({
                 <th className="px-3 py-2 text-right text-xs font-semibold text-(--color-fg-subtle)">FMV Att.</th>
                 <th className="px-3 py-2 text-right text-xs font-semibold text-(--color-fg-subtle)">Score</th>
                 <th className="px-3 py-2 text-center text-xs font-semibold text-(--color-fg-subtle)">XI</th>
+                <th className="px-3 py-2 text-left text-xs font-semibold text-(--color-fg-subtle) opacity-60">debug</th>
               </tr>
             </thead>
             <tbody>
-              {rosterWithScores.map(({ player: p, score }) => {
+              {rosterWithScores.map(({ player: p, score, components: c }) => {
                 const scoreColor =
                   score === 0
                     ? 'var(--color-danger)'
@@ -232,6 +234,11 @@ function MyTeamTab({
                         ? 'var(--color-warn)'
                         : 'var(--color-danger)'
                 const inXI = starterIds.has(p.id)
+                const debugText = c.path === 'not_playing'
+                  ? 'NP (mai giocato)'
+                  : c.path === 'no_gameweeks'
+                  ? `no-gw: anchor=${c.anchor?.toFixed(2)} blended=${c.blended?.toFixed(2)}${c.appBonus ? ` +bonus=${c.appBonus.toFixed(2)}` : ''}`
+                  : `form=${c.form?.toFixed(2)} apps=${c.appearances}/${c.threshold} trust=${c.trust?.toFixed(2)} anchor=${c.anchor?.toFixed(2)} → blend=${c.blended?.toFixed(2)}×${c.trust?.toFixed(2)} + ${c.anchor?.toFixed(2)}×${(1 - (c.trust ?? 0)).toFixed(2)}`
                 return (
                   <tr
                     key={p.id}
@@ -253,6 +260,9 @@ function MyTeamTab({
                       ) : (
                         <Minus size={13} className="inline text-(--color-fg-subtle)" />
                       )}
+                    </td>
+                    <td className="px-3 py-1.5 font-mono text-[10px] text-(--color-fg-subtle) opacity-70 whitespace-nowrap">
+                      {debugText}
                     </td>
                   </tr>
                 )

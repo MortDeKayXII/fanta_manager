@@ -92,6 +92,44 @@ export function scoreOf(gameweeks: Gameweek[], player: SeasonPlayer): number {
   return base
 }
 
+export interface ScoreComponents {
+  path: 'form' | 'no_gameweeks' | 'not_playing'
+  form?: number
+  appearances: number
+  threshold: number
+  trust?: number
+  anchor?: number
+  blended?: number
+  appBonus?: number
+  score: number
+}
+
+/** Same computation as scoreOf, but returns every intermediate value for debugging. */
+export function scoreComponents(gameweeks: Gameweek[], player: SeasonPlayer): ScoreComponents {
+  const form = recentForm(gameweeks, player, RECENT_WINDOW)
+  if (form.avg !== undefined) {
+    const appearances = player.stats.appearances ?? form.played
+    const threshold = Math.max(1, gameweeks.length / 2)
+    const trust = Math.min(appearances / threshold, 1.0)
+    const anchor = player.stats.expected_fanta_vote ?? player.stats.avg_fanta_vote ?? 6
+    const blended = form.avg * 0.7 + anchor * 0.3
+    const score = blended * trust + anchor * (1 - trust)
+    return { path: 'form', form: form.avg, appearances, threshold, trust, anchor, blended, score }
+  }
+  if (form.played === 0 && gameweeks.length > 0) {
+    return { path: 'not_playing', appearances: 0, threshold: Math.max(1, gameweeks.length / 2), score: 0 }
+  }
+  const appearances = player.stats.appearances ?? 0
+  const base = player.stats.expected_fanta_vote ?? player.stats.avg_fanta_vote ?? player.stats.avg_vote ?? 6
+  const actual = player.stats.avg_fanta_vote
+  if (actual !== undefined && player.stats.expected_fanta_vote !== undefined) {
+    const blended = player.stats.expected_fanta_vote * 0.6 + actual * 0.4
+    const appBonus = Math.min(appearances / 100, 0.3)
+    return { path: 'no_gameweeks', form: undefined, appearances, threshold: 0, anchor: base, blended, appBonus, score: blended + appBonus }
+  }
+  return { path: 'no_gameweeks', form: undefined, appearances, threshold: 0, anchor: base, score: base }
+}
+
 export function teamBestFormation(
   roster: SeasonPlayer[],
   gameweeks: Gameweek[],
