@@ -10,6 +10,7 @@ import type { BestFormationResult } from '@/lib/formationOptimizer'
 import {
   bestRolePercentile,
   opponentNeeds,
+  rolePercentile,
   rosterPlayers,
   rosteredPlayerIds,
   scoreOf,
@@ -18,7 +19,7 @@ import {
   tradeTargets,
 } from '@/lib/seasonAnalysis'
 import { useSeason } from '@/store/season'
-import type { Gameweek, LeagueTeam, SeasonPlayer } from '@/types'
+import type { Gameweek, LeagueTeam, MantraRole, SeasonPlayer } from '@/types'
 
 export function SeasonAnalysisScreen() {
   const { season, activeLeague } = useSeason()
@@ -74,19 +75,28 @@ function LeagueAnalysis({ myTeam }: { myTeam: LeagueTeam }) {
     [myFormation],
   )
 
-  // Bench players >= 60th percentile (trade assets)
+  // Bench players >= 60th percentile in at least one role — flat list, one row per player
   const myTradeAssets = useMemo(() => {
-    return myRoster
-      .filter((p) => !starterIds.has(p.id))
-      .filter((p) => bestRolePercentile(p, season.players) >= 60)
-      .map((p) => ({
-        player: p,
-        pct: bestRolePercentile(p, season.players),
-        wantedBy: needs
-          .filter(({ weakRoles }) => p.roles.some((r) => weakRoles.includes(r)))
-          .map(({ team }) => team.name),
-      }))
-      .sort((a, b) => b.pct - a.pct)
+    const benchPlayers = myRoster.filter((p) => !starterIds.has(p.id))
+    return benchPlayers
+      .map((p) => {
+        // For each of the player's roles, compute percentile; keep only qualifying ones
+        const qualifyingRoles = p.roles
+          .map((role) => ({ role, pct: rolePercentile(p, role, season.players) }))
+          .filter((x) => x.pct >= 60)
+          .sort((a, b) => b.pct - a.pct)
+        if (qualifyingRoles.length === 0) return null
+        const wantedBy = [
+          ...new Set(
+            needs
+              .filter(({ weakRoles }) => qualifyingRoles.some(({ role }) => weakRoles.includes(role)))
+              .map(({ team }) => team.name),
+          ),
+        ]
+        return { player: p, qualifyingRoles, bestPct: qualifyingRoles[0].pct, wantedBy }
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null)
+      .sort((a, b) => b.bestPct - a.bestPct)
   }, [myRoster, starterIds, season.players, needs])
 
   const enrichedTargets = useMemo(() => {
@@ -155,7 +165,7 @@ function MyTeamTab({
   myFormation: BestFormationResult | undefined
   leagueGameweeks: Gameweek[]
   weekly: { gameweek: number; total: number; playersScored: number }[]
-  myTradeAssets: { player: SeasonPlayer; pct: number; wantedBy: string[] }[]
+  myTradeAssets: { player: SeasonPlayer; qualifyingRoles: { role: MantraRole; pct: number }[]; bestPct: number; wantedBy: string[] }[]
   enrichedTargets: { player: SeasonPlayer; form: ReturnType<typeof import('@/lib/seasonAnalysis').recentForm>; pct: number }[]
   starterIds: Set<string>
 }) {
@@ -258,14 +268,14 @@ function MyTeamTab({
         <FormationCard formation={myFormation} gameweeks={leagueGameweeks} highlight teamName={myTeam.name} />
       </section>
 
-      {/* Trade assets */}
+      {/* Trade assets — flat table, one row per player, inline per-role percentiles */}
       <section>
         <header className="mb-2 flex items-center gap-2">
           <Users size={15} className="text-(--color-brand)" />
           <h2 className="text-sm font-semibold">Asset da trattare — tuoi giocatori fuori XI ma di valore</h2>
         </header>
         <p className="mb-2 text-[11px] text-(--color-fg-subtle)">
-          Non in formazione titolare, ma al 60° percentile o superiore per FMV nel loro ruolo.
+          Non in formazione titolare, al 60° percentile o superiore per FMV nel loro ruolo.
         </p>
         {myTradeAssets.length === 0 ? (
           <EmptyState title="Nessun asset evidente fuori dalla formazione." />
@@ -273,21 +283,27 @@ function MyTeamTab({
           <div className="overflow-auto rounded-lg border border-(--color-border) bg-(--color-surface)">
             <table className="w-full text-sm">
               <tbody>
-                {myTradeAssets.map(({ player: p, pct, wantedBy }) => (
+                {myTradeAssets.map(({ player: p, qualifyingRoles, wantedBy }) => (
                   <tr
                     key={p.id}
                     onClick={() => navigate(`/season/players/${p.id}`)}
                     className="cursor-pointer border-t border-(--color-border) first:border-t-0 hover:bg-(--color-surface-2)"
                   >
-                    <td className="px-3 py-1.5 font-medium">{p.name}</td>
-                    <td className="px-3 py-1.5"><ClubBadge club={p.real_team} /></td>
-                    <td className="px-3 py-1.5 font-mono text-xs text-(--color-fg-subtle)">{p.roles.join(', ')}</td>
-                    <td className="px-3 py-1.5 text-right tabular-nums text-xs">{p.stats.avg_fanta_vote?.toFixed(2) ?? '—'}</td>
-                    <td className="px-3 py-1.5 text-right tabular-nums text-xs" style={{ color: 'var(--color-ok)' }}>
-                      {pct}° pct
+                    <td className="px-3 py-2 font-medium">{p.name}</td>
+                    <td className="px-3 py-2"><ClubBadge club={p.real_team} /></td>
+                    <td className="px-3 py-2 font-mono text-xs text-(--color-fg-subtle)">{p.roles.join(', ')}</td>
+                    <td className="px-3 py-2 tabular-nums text-xs">{p.stats.avg_fanta_vote?.toFixed(2) ?? '—'}</td>
+                    <td className="px-3 py-2">
+                      <span className="flex flex-wrap gap-x-3 gap-y-1">
+                        {qualifyingRoles.map(({ role, pct }) => (
+                          <span key={role} className="whitespace-nowrap text-xs font-semibold" style={{ color: 'var(--color-ok)' }}>
+                            {pct}° pct in {role}
+                          </span>
+                        ))}
+                      </span>
                     </td>
                     {wantedBy.length > 0 && (
-                      <td className="px-3 py-1.5 text-xs text-(--color-fg-subtle)">
+                      <td className="px-3 py-2 text-xs text-(--color-fg-subtle)">
                         utile a: {wantedBy.join(', ')}
                       </td>
                     )}
@@ -371,11 +387,18 @@ function OpponentsTab({
   )
 
   const theirAssets = useMemo(() => {
-    return roster
-      .filter((p) => !starterIds.has(p.id))
-      .filter((p) => bestRolePercentile(p, allPlayers) >= 60)
-      .map((p) => ({ player: p, pct: bestRolePercentile(p, allPlayers) }))
-      .sort((a, b) => b.pct - a.pct)
+    const benchPlayers = roster.filter((p) => !starterIds.has(p.id))
+    return benchPlayers
+      .map((p) => {
+        const qualifyingRoles = p.roles
+          .map((role) => ({ role, pct: rolePercentile(p, role, allPlayers) }))
+          .filter((x) => x.pct >= 60)
+          .sort((a, b) => b.pct - a.pct)
+        if (qualifyingRoles.length === 0) return null
+        return { player: p, qualifyingRoles, bestPct: qualifyingRoles[0].pct }
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null)
+      .sort((a, b) => b.bestPct - a.bestPct)
   }, [roster, starterIds, allPlayers])
 
   const weakRoles = useMemo(() => {
@@ -478,7 +501,7 @@ function OpponentsTab({
         <FormationCard formation={formation} gameweeks={leagueGameweeks} teamName={team.name} />
       </section>
 
-      {/* Their assets */}
+      {/* Their assets — flat table with inline per-role percentiles */}
       {theirAssets.length > 0 && (
         <section>
           <header className="mb-2 flex items-center gap-2">
@@ -491,18 +514,24 @@ function OpponentsTab({
           <div className="overflow-auto rounded-lg border border-(--color-border) bg-(--color-surface)">
             <table className="w-full text-sm">
               <tbody>
-                {theirAssets.map(({ player: p, pct }) => (
+                {theirAssets.map(({ player: p, qualifyingRoles }) => (
                   <tr
                     key={p.id}
                     onClick={() => navigate(`/season/players/${p.id}`)}
                     className="cursor-pointer border-t border-(--color-border) first:border-t-0 hover:bg-(--color-surface-2)"
                   >
-                    <td className="px-3 py-1.5 font-medium">{p.name}</td>
-                    <td className="px-3 py-1.5"><ClubBadge club={p.real_team} /></td>
-                    <td className="px-3 py-1.5 font-mono text-xs text-(--color-fg-subtle)">{p.roles.join(', ')}</td>
-                    <td className="px-3 py-1.5 text-right tabular-nums text-xs">{p.stats.avg_fanta_vote?.toFixed(2) ?? '—'}</td>
-                    <td className="px-3 py-1.5 text-right tabular-nums text-xs" style={{ color: 'var(--color-ok)' }}>
-                      {pct}° pct
+                    <td className="px-3 py-2 font-medium">{p.name}</td>
+                    <td className="px-3 py-2"><ClubBadge club={p.real_team} /></td>
+                    <td className="px-3 py-2 font-mono text-xs text-(--color-fg-subtle)">{p.roles.join(', ')}</td>
+                    <td className="px-3 py-2 tabular-nums text-xs">{p.stats.avg_fanta_vote?.toFixed(2) ?? '—'}</td>
+                    <td className="px-3 py-2">
+                      <span className="flex flex-wrap gap-x-3 gap-y-1">
+                        {qualifyingRoles.map(({ role, pct }) => (
+                          <span key={role} className="whitespace-nowrap text-xs font-semibold" style={{ color: 'var(--color-ok)' }}>
+                            {pct}° pct in {role}
+                          </span>
+                        ))}
+                      </span>
                     </td>
                   </tr>
                 ))}

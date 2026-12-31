@@ -66,11 +66,14 @@ const TARGET_FORM_THRESHOLD = 6.3
 export function scoreOf(gameweeks: Gameweek[], player: SeasonPlayer): number {
   const form = recentForm(gameweeks, player, RECENT_WINDOW)
   if (form.avg !== undefined) {
-    // Blend recent form with expected: 70% form, 30% expected (anchors volatile streaks)
-    if (player.stats.expected_fanta_vote !== undefined) {
-      return form.avg * 0.7 + player.stats.expected_fanta_vote * 0.3
-    }
-    return form.avg
+    const appearances = player.stats.appearances ?? form.played
+    // Fully trust after appearing in half the uploaded matchdays (adapts to season length).
+    const threshold = Math.max(1, gameweeks.length / 2)
+    const trust = Math.min(appearances / threshold, 1.0)
+    const anchor = player.stats.expected_fanta_vote ?? player.stats.avg_fanta_vote ?? 6
+    // Blend: 70% recent form + 30% anchor, then weight toward anchor for low-appearance players.
+    const blended = form.avg * 0.7 + anchor * 0.3
+    return blended * trust + anchor * (1 - trust)
   }
   // Player has never played or hasn't played in RECENT_WINDOW (e.g., backup GK).
   if (form.played === 0 && gameweeks.length > 0) {
@@ -291,4 +294,13 @@ export function bestRolePercentile(player: SeasonPlayer, allPlayers: SeasonPlaye
     if (pct > best) best = pct
   }
   return best
+}
+
+/** Percentile of `player.stats.avg_fanta_vote` for a specific role. */
+export function rolePercentile(player: SeasonPlayer, role: MantraRole, allPlayers: SeasonPlayer[]): number {
+  if (player.stats.avg_fanta_vote === undefined) return 0
+  const pool = allPlayers
+    .filter((p) => p.roles.includes(role) && p.stats.avg_fanta_vote !== undefined)
+    .map((p) => p.stats.avg_fanta_vote!)
+  return percentileInPool(player.stats.avg_fanta_vote, pool)
 }
