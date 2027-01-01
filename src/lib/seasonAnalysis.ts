@@ -56,78 +56,112 @@ export function recentForm(
   }
 }
 
-const RECENT_WINDOW = 5
+const RELIABILITY_WINDOW = 6   // calendar matchdays to check for availability
+const PERF_WINDOW = 6           // last N played games for performance delta
+const RECENT_WINDOW = 5         // used by bench/trade analysis helpers
 const BENCH_FORM_THRESHOLD = 5.5
 const TARGET_FORM_THRESHOLD = 6.3
 
-/** Recent form if there's any, else the season's own pre-computed average.
- *  Returns 0 for players who haven't played recently (non-starters, injured, etc.),
- *  preventing them from being selected for the XI. */
+/** Count how many of the last N calendar matchdays this player appeared in. */
+function appsInLastMatchdays(gameweeks: Gameweek[], player: Pick<SeasonPlayer, 'name' | 'real_team'>, n: number): number {
+  const k = key(player.name, player.real_team)
+  const last = [...gameweeks].sort((a, b) => b.number - a.number).slice(0, n)
+  return last.filter((gw) => gw.entries.some((e) => key(e.player_name, e.real_team) === k)).length
+}
+
+/**
+ * Scoring algorithm:
+ * - Base: expected_fanta_vote (draft-day projection — stars have headroom over role players)
+ * - Reliability bonus: how often the player showed up in the last 6 calendar matchdays
+ * - Performance delta: recent form (last 6 played) vs base, weighted by calendar presence
+ *   and asymmetric (upside capped at 9.5, downside small — a cold streak is a warning not a ban)
+ * - No gameweeks yet → pure base (pre-season projection only)
+ * - 0 appearances in last 6 → score 0 (absent/injured, don't start)
+ */
 export function scoreOf(gameweeks: Gameweek[], player: SeasonPlayer): number {
-  const form = recentForm(gameweeks, player, RECENT_WINDOW)
-  if (form.avg !== undefined) {
-    const appearances = player.stats.appearances ?? form.played
-    // Fully trust after appearing in half the uploaded matchdays (adapts to season length).
-    const threshold = Math.max(1, gameweeks.length / 2)
-    const trust = Math.min(appearances / threshold, 1.0)
-    const anchor = player.stats.expected_fanta_vote ?? player.stats.avg_fanta_vote ?? 6
-    // Blend: 70% recent form + 30% anchor, then weight toward anchor for low-appearance players.
-    const blended = form.avg * 0.7 + anchor * 0.3
-    return blended * trust + anchor * (1 - trust)
+  if (gameweeks.length === 0) {
+    return player.stats.expected_fanta_vote ?? player.stats.avg_fanta_vote ?? player.stats.avg_vote ?? 6
   }
-  // Player has never played or hasn't played in RECENT_WINDOW (e.g., backup GK).
-  if (form.played === 0 && gameweeks.length > 0) {
-    // Some gameweeks have been imported and this player never appeared — they're benched.
-    return 0
-  }
-  // No gameweeks imported yet — blend expected (stability) with actual avg (performance signal).
+
+  const apps = appsInLastMatchdays(gameweeks, player, RELIABILITY_WINDOW)
+  if (apps === 0) return 0  // absent from all recent matchdays — don't start
+
   const base = player.stats.expected_fanta_vote ?? player.stats.avg_fanta_vote ?? player.stats.avg_vote ?? 6
-  const actual = player.stats.avg_fanta_vote
-  if (actual !== undefined && player.stats.expected_fanta_vote !== undefined) {
-    const blended = player.stats.expected_fanta_vote * 0.6 + actual * 0.4
-    // Small bonus for reliability: up to +0.3 for 30+ appearances
-    const appBonus = Math.min((player.stats.appearances ?? 0) / 100, 0.3)
-    return blended + appBonus
+
+  // Reliability: 5–6 of 6 = consistent; 3–4 = neutral; 1–2 = sporadic
+  const reliabilityBonus = apps >= 5 ? 0.3 : apps <= 2 ? -0.3 : 0
+
+  // Performance delta: avg of last PERF_WINDOW played games vs base
+  const recentPerf = recentForm(gameweeks, player, PERF_WINDOW)
+  const presenceWeight = apps / RELIABILITY_WINDOW  // scales trust in signal by calendar presence
+
+  let perfDelta = 0
+  if (recentPerf.avg !== undefined) {
+    const rawDelta = recentPerf.avg - base
+    if (rawDelta >= 0) {
+      // Positive: capped at (9.5 - base) so outlier games don't explode the score
+      perfDelta = Math.min(rawDelta, 9.5 - base) * presenceWeight * 0.5
+    } else {
+      // Negative: capped at -2, light weight — a cold streak is a signal, not a punishment
+      perfDelta = Math.max(rawDelta, -2) * presenceWeight * 0.2
+    }
   }
-  return base
+
+  return base + reliabilityBonus + perfDelta
 }
 
 export interface ScoreComponents {
-  path: 'form' | 'no_gameweeks' | 'not_playing'
-  form?: number
-  appearances: number
-  threshold: number
-  trust?: number
-  anchor?: number
-  blended?: number
-  appBonus?: number
+  path: 'no_gameweeks' | 'not_playing' | 'scored'
+  base: number
+  appsInLast6: number
+  reliabilityBonus: number
+  recentFmv?: number
+  rawDelta?: number
+  presenceWeight?: number
+  perfDelta: number
   score: number
 }
 
 /** Same computation as scoreOf, but returns every intermediate value for debugging. */
 export function scoreComponents(gameweeks: Gameweek[], player: SeasonPlayer): ScoreComponents {
-  const form = recentForm(gameweeks, player, RECENT_WINDOW)
-  if (form.avg !== undefined) {
-    const appearances = player.stats.appearances ?? form.played
-    const threshold = Math.max(1, gameweeks.length / 2)
-    const trust = Math.min(appearances / threshold, 1.0)
-    const anchor = player.stats.expected_fanta_vote ?? player.stats.avg_fanta_vote ?? 6
-    const blended = form.avg * 0.7 + anchor * 0.3
-    const score = blended * trust + anchor * (1 - trust)
-    return { path: 'form', form: form.avg, appearances, threshold, trust, anchor, blended, score }
-  }
-  if (form.played === 0 && gameweeks.length > 0) {
-    return { path: 'not_playing', appearances: 0, threshold: Math.max(1, gameweeks.length / 2), score: 0 }
-  }
-  const appearances = player.stats.appearances ?? 0
   const base = player.stats.expected_fanta_vote ?? player.stats.avg_fanta_vote ?? player.stats.avg_vote ?? 6
-  const actual = player.stats.avg_fanta_vote
-  if (actual !== undefined && player.stats.expected_fanta_vote !== undefined) {
-    const blended = player.stats.expected_fanta_vote * 0.6 + actual * 0.4
-    const appBonus = Math.min(appearances / 100, 0.3)
-    return { path: 'no_gameweeks', form: undefined, appearances, threshold: 0, anchor: base, blended, appBonus, score: blended + appBonus }
+
+  if (gameweeks.length === 0) {
+    return { path: 'no_gameweeks', base, appsInLast6: 0, reliabilityBonus: 0, perfDelta: 0, score: base }
   }
-  return { path: 'no_gameweeks', form: undefined, appearances, threshold: 0, anchor: base, score: base }
+
+  const apps = appsInLastMatchdays(gameweeks, player, RELIABILITY_WINDOW)
+  if (apps === 0) {
+    return { path: 'not_playing', base, appsInLast6: 0, reliabilityBonus: 0, perfDelta: 0, score: 0 }
+  }
+
+  const reliabilityBonus = apps >= 5 ? 0.3 : apps <= 2 ? -0.3 : 0
+  const recentPerf = recentForm(gameweeks, player, PERF_WINDOW)
+  const presenceWeight = apps / RELIABILITY_WINDOW
+
+  let perfDelta = 0
+  let rawDelta: number | undefined
+  if (recentPerf.avg !== undefined) {
+    rawDelta = recentPerf.avg - base
+    if (rawDelta >= 0) {
+      perfDelta = Math.min(rawDelta, 9.5 - base) * presenceWeight * 0.5
+    } else {
+      perfDelta = Math.max(rawDelta, -2) * presenceWeight * 0.2
+    }
+  }
+
+  const score = base + reliabilityBonus + perfDelta
+  return {
+    path: 'scored',
+    base,
+    appsInLast6: apps,
+    reliabilityBonus,
+    recentFmv: recentPerf.avg,
+    rawDelta,
+    presenceWeight,
+    perfDelta,
+    score,
+  }
 }
 
 export function teamBestFormation(

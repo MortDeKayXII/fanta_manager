@@ -235,10 +235,10 @@ function MyTeamTab({
                         : 'var(--color-danger)'
                 const inXI = starterIds.has(p.id)
                 const debugText = c.path === 'not_playing'
-                  ? 'NP (mai giocato)'
+                  ? 'NP — 0 presenze ultime 6'
                   : c.path === 'no_gameweeks'
-                  ? `no-gw: anchor=${c.anchor?.toFixed(2)} blended=${c.blended?.toFixed(2)}${c.appBonus ? ` +bonus=${c.appBonus.toFixed(2)}` : ''}`
-                  : `form=${c.form?.toFixed(2)} apps=${c.appearances}/${c.threshold} trust=${c.trust?.toFixed(2)} anchor=${c.anchor?.toFixed(2)} → blend=${c.blended?.toFixed(2)}×${c.trust?.toFixed(2)} + ${c.anchor?.toFixed(2)}×${(1 - (c.trust ?? 0)).toFixed(2)}`
+                  ? `no-gw: base=${c.base.toFixed(2)}`
+                  : `base=${c.base.toFixed(2)} apps=${c.appsInLast6}/6 rel=${c.reliabilityBonus >= 0 ? '+' : ''}${c.reliabilityBonus.toFixed(1)} fmv=${c.recentFmv?.toFixed(2) ?? '—'} Δ=${c.rawDelta !== undefined ? (c.rawDelta >= 0 ? '+' : '') + c.rawDelta.toFixed(2) : '—'} w=${c.presenceWeight?.toFixed(2)} perf=${c.perfDelta >= 0 ? '+' : ''}${c.perfDelta.toFixed(2)}`
                 return (
                   <tr
                     key={p.id}
