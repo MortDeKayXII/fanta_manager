@@ -299,37 +299,37 @@ export function tradeTargets(
 
 export interface OpponentNeed {
   team: LeagueTeam
+  /** Starters below GOOD_STARTER_PCT (80th) — an upgrade to starter quality would help */
   weakRoles: MantraRole[]
+  /** Starters below GOOD_PLAYER_PCT (60th) — even a solid bench player would improve them */
+  veryWeakRoles: MantraRole[]
 }
 
 /**
- * Formation-aware weak roles: roles where a team's actual formation starter
- * is below GOOD_STARTER_PCT in that role compared to all players.
- * Only counts roles the player is genuinely filling in the formation.
+ * Formation-aware weak roles: for each starter slot, checks whether the player
+ * filling it is below the starter-quality or player-quality thresholds.
  */
 export function weakFormationRoles(
   roster: SeasonPlayer[],
   gameweeks: Gameweek[],
   allPlayers: SeasonPlayer[],
-): MantraRole[] {
+): { weakRoles: MantraRole[]; veryWeakRoles: MantraRole[] } {
   const formation = teamBestFormation(roster, gameweeks)
-  if (!formation) return []
+  if (!formation) return { weakRoles: [], veryWeakRoles: [] }
   const weak = new Set<MantraRole>()
+  const veryWeak = new Set<MantraRole>()
   for (const pick of formation.starters) {
-    // Roles this player is actually covering in this slot
-    const filledRoles = pick.player.roles.filter((r) =>
-      pick.position.roles.includes(r),
-    )
+    const filledRoles = pick.player.roles.filter((r) => pick.position.roles.includes(r))
     for (const role of filledRoles) {
-      if (rolePercentile(pick.player, role, allPlayers) < GOOD_STARTER_PCT) {
-        weak.add(role)
-      }
+      const pct = rolePercentile(pick.player, role, allPlayers)
+      if (pct < GOOD_STARTER_PCT) weak.add(role)
+      if (pct < GOOD_PLAYER_PCT) veryWeak.add(role)
     }
   }
-  return [...weak]
+  return { weakRoles: [...weak], veryWeakRoles: [...veryWeak] }
 }
 
-/** For each opponent, the formation roles where their starter is below GOOD_STARTER_PCT. */
+/** For each opponent, the formation roles where their starter quality is insufficient. */
 export function opponentNeeds(
   opponents: { team: LeagueTeam; roster: SeasonPlayer[] }[],
   gameweeks: Gameweek[],
@@ -337,7 +337,7 @@ export function opponentNeeds(
 ): OpponentNeed[] {
   return opponents.map(({ team, roster }) => ({
     team,
-    weakRoles: weakFormationRoles(roster, gameweeks, allPlayers),
+    ...weakFormationRoles(roster, gameweeks, allPlayers),
   }))
 }
 
@@ -398,25 +398,50 @@ export function percentileInPool(value: number, pool: number[]): number {
   return Math.round((rank / sorted.length) * 100)
 }
 
-/** Best percentile of `player.stats.avg_fanta_vote` across their roles in allPlayers. */
+/**
+ * Credibility-adjusted fanta-avg: shrinks a player's observed avg toward the
+ * role mean based on how many appearances they have.
+ *
+ * k = "virtual appearances" at the prior mean. A player with k real appearances
+ * is trusted 50%; with 3k they're trusted 75%; etc.
+ * This neutralises single-game outliers without excluding anyone from the pool.
+ */
+const SHRINK_K = 6  // matches RELIABILITY_WINDOW — 6 virtual appearances at role mean
+
+function roleMeanFmv(role: MantraRole, allPlayers: SeasonPlayer[], minApps = 5): number {
+  const vals = allPlayers
+    .filter((p) => p.roles.includes(role) && p.stats.avg_fanta_vote !== undefined && (p.stats.appearances ?? 0) >= minApps)
+    .map((p) => p.stats.avg_fanta_vote!)
+  if (vals.length === 0) return 6
+  return vals.reduce((a, b) => a + b, 0) / vals.length
+}
+
+function shrinkFmv(fmv: number, apps: number, mean: number): number {
+  return (fmv * apps + mean * SHRINK_K) / (apps + SHRINK_K)
+}
+
+/** Best percentile of `player.stats.avg_fanta_vote` across their roles in allPlayers.
+ *  Uses Bayesian shrinkage to neutralise small-sample outliers. */
 export function bestRolePercentile(player: SeasonPlayer, allPlayers: SeasonPlayer[]): number {
   if (player.stats.avg_fanta_vote === undefined) return 0
   let best = 0
   for (const role of player.roles) {
-    const pool = allPlayers
-      .filter((p) => p.roles.includes(role) && p.stats.avg_fanta_vote !== undefined)
-      .map((p) => p.stats.avg_fanta_vote!)
-    const pct = percentileInPool(player.stats.avg_fanta_vote, pool)
+    const pct = rolePercentile(player, role, allPlayers)
     if (pct > best) best = pct
   }
   return best
 }
 
-/** Percentile of `player.stats.avg_fanta_vote` for a specific role. */
+/** Percentile of `player.stats.avg_fanta_vote` for a specific role.
+ *  Uses Bayesian shrinkage: players with few appearances are pulled toward
+ *  the role mean, preventing single-game outliers from dominating the ranking. */
 export function rolePercentile(player: SeasonPlayer, role: MantraRole, allPlayers: SeasonPlayer[]): number {
   if (player.stats.avg_fanta_vote === undefined) return 0
+  const mean = roleMeanFmv(role, allPlayers)
+  const apps = player.stats.appearances ?? 0
   const pool = allPlayers
     .filter((p) => p.roles.includes(role) && p.stats.avg_fanta_vote !== undefined)
-    .map((p) => p.stats.avg_fanta_vote!)
-  return percentileInPool(player.stats.avg_fanta_vote, pool)
+    .map((p) => shrinkFmv(p.stats.avg_fanta_vote!, p.stats.appearances ?? 0, mean))
+  const adjusted = shrinkFmv(player.stats.avg_fanta_vote, apps, mean)
+  return percentileInPool(adjusted, pool)
 }

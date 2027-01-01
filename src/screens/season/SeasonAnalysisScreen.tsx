@@ -84,7 +84,7 @@ function LeagueAnalysis({ myTeam }: { myTeam: LeagueTeam }) {
   )
 
   const myWeakRoles = useMemo(
-    () => weakFormationRoles(myRoster, leagueGameweeks, season.players),
+    () => weakFormationRoles(myRoster, leagueGameweeks, season.players).weakRoles,
     [myRoster, leagueGameweeks, season.players],
   )
 
@@ -105,12 +105,16 @@ function LeagueAnalysis({ myTeam }: { myTeam: LeagueTeam }) {
           .filter((x): x is { role: MantraRole; pct: number; tier: 'starter' | 'player' } => x.tier !== null)
           .sort((a, b) => b.pct - a.pct)
         if (qualifyingRoles.length === 0) return null
-        // "Utile a" = only when player is starter-quality AND fills a weak slot
+        // "Utile a": starter-quality (≥80th) can fill any weak slot (<80th);
+        //            good-player (60-79th) can only fill very-weak slots (<60th)
         const wantedBy = [
           ...new Set(
             needs
-              .filter(({ weakRoles }) =>
-                qualifyingRoles.some(({ role, tier }) => tier === 'starter' && weakRoles.includes(role)),
+              .filter(({ weakRoles, veryWeakRoles }) =>
+                qualifyingRoles.some(({ role, tier }) =>
+                  (tier === 'starter' && weakRoles.includes(role)) ||
+                  (tier === 'player' && veryWeakRoles.includes(role)),
+                ),
               )
               .map(({ team }) => team.name),
           ),
@@ -458,8 +462,13 @@ function OpponentsTab({
     return benchPlayers
       .map((p) => {
         const qualifyingRoles = p.roles
-          .map((role) => ({ role, pct: rolePercentile(p, role, allPlayers) }))
-          .filter((x) => x.pct >= 60)
+          .map((role) => {
+            const pct = rolePercentile(p, role, allPlayers)
+            const tier: 'starter' | 'player' | null =
+              pct >= GOOD_STARTER_PCT ? 'starter' : pct >= GOOD_PLAYER_PCT ? 'player' : null
+            return { role, pct, tier }
+          })
+          .filter((x): x is { role: MantraRole; pct: number; tier: 'starter' | 'player' } => x.tier !== null)
           .sort((a, b) => b.pct - a.pct)
         if (qualifyingRoles.length === 0) return null
         return { player: p, qualifyingRoles, bestPct: qualifyingRoles[0].pct }
@@ -468,19 +477,10 @@ function OpponentsTab({
       .sort((a, b) => b.bestPct - a.bestPct)
   }, [roster, starterIds, allPlayers])
 
-  const weakRoles = useMemo(() => {
-    const roleScores: Record<string, number[]> = {}
-    for (const p of roster) {
-      const s = scoreOf(leagueGameweeks, p)
-      for (const r of p.roles) {
-        roleScores[r] ??= []
-        roleScores[r].push(s)
-      }
-    }
-    return Object.entries(roleScores)
-      .filter(([, scores]) => scores.reduce((a, b) => a + b, 0) / scores.length < 6.5)
-      .map(([role]) => role)
-  }, [roster, leagueGameweeks])
+  const weakRoles = useMemo(
+    () => weakFormationRoles(roster, leagueGameweeks, allPlayers).weakRoles,
+    [roster, leagueGameweeks, allPlayers],
+  )
 
   return (
     <>
@@ -593,8 +593,12 @@ function OpponentsTab({
                     <td className="px-3 py-2 tabular-nums text-xs">{p.stats.avg_fanta_vote?.toFixed(2) ?? '—'}</td>
                     <td className="px-3 py-2">
                       <span className="flex flex-wrap gap-x-3 gap-y-1">
-                        {qualifyingRoles.map(({ role, pct }) => (
-                          <span key={role} className="whitespace-nowrap text-xs font-semibold" style={{ color: 'var(--color-ok)' }}>
+                        {qualifyingRoles.map(({ role, pct, tier }) => (
+                          <span
+                            key={role}
+                            className="whitespace-nowrap text-xs font-semibold"
+                            style={{ color: tier === 'starter' ? 'var(--color-ok)' : 'var(--color-warn)' }}
+                          >
                             {pct}° pct in {role}
                           </span>
                         ))}
