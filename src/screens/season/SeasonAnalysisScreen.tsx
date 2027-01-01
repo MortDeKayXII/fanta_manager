@@ -8,8 +8,11 @@ import { SoccerField } from '@/components/SoccerField'
 import { EmptyState } from '@/components/meters'
 import type { BestFormationResult } from '@/lib/formationOptimizer'
 import {
+  GOOD_PLAYER_PCT,
+  GOOD_STARTER_PCT,
   bestRolePercentile,
   opponentNeeds,
+  playerOwnershipMap,
   rolePercentile,
   rosterPlayers,
   rosteredPlayerIds,
@@ -18,6 +21,7 @@ import {
   teamBestFormation,
   teamWeeklyPoints,
   tradeTargets,
+  weakFormationRoles,
 } from '@/lib/seasonAnalysis'
 import { useSeason } from '@/store/season'
 import type { Gameweek, LeagueTeam, MantraRole, SeasonPlayer } from '@/types'
@@ -69,28 +73,45 @@ function LeagueAnalysis({ myTeam }: { myTeam: LeagueTeam }) {
 
   const rosteredIds = useMemo(() => rosteredPlayerIds(league), [league])
 
-  const needs = useMemo(() => opponentNeeds(opponents, leagueGameweeks), [opponents, leagueGameweeks])
+  const needs = useMemo(
+    () => opponentNeeds(opponents, leagueGameweeks, season.players),
+    [opponents, leagueGameweeks, season.players],
+  )
 
   const starterIds = useMemo(
     () => new Set(myFormation?.starters.map((s) => s.player.id) ?? []),
     [myFormation],
   )
 
-  // Bench players >= 60th percentile in at least one role — flat list, one row per player
+  const myWeakRoles = useMemo(
+    () => weakFormationRoles(myRoster, leagueGameweeks, season.players),
+    [myRoster, leagueGameweeks, season.players],
+  )
+
+  const ownershipMap = useMemo(() => playerOwnershipMap(league), [league])
+
+  // Bench players ≥ GOOD_PLAYER_PCT in at least one role, tagged with tier
   const myTradeAssets = useMemo(() => {
     const benchPlayers = myRoster.filter((p) => !starterIds.has(p.id))
     return benchPlayers
       .map((p) => {
-        // For each of the player's roles, compute percentile; keep only qualifying ones
         const qualifyingRoles = p.roles
-          .map((role) => ({ role, pct: rolePercentile(p, role, season.players) }))
-          .filter((x) => x.pct >= 60)
+          .map((role) => {
+            const pct = rolePercentile(p, role, season.players)
+            const tier: 'starter' | 'player' | null =
+              pct >= GOOD_STARTER_PCT ? 'starter' : pct >= GOOD_PLAYER_PCT ? 'player' : null
+            return { role, pct, tier }
+          })
+          .filter((x): x is { role: MantraRole; pct: number; tier: 'starter' | 'player' } => x.tier !== null)
           .sort((a, b) => b.pct - a.pct)
         if (qualifyingRoles.length === 0) return null
+        // "Utile a" = only when player is starter-quality AND fills a weak slot
         const wantedBy = [
           ...new Set(
             needs
-              .filter(({ weakRoles }) => qualifyingRoles.some(({ role }) => weakRoles.includes(role)))
+              .filter(({ weakRoles }) =>
+                qualifyingRoles.some(({ role, tier }) => tier === 'starter' && weakRoles.includes(role)),
+              )
               .map(({ team }) => team.name),
           ),
         ]
@@ -104,8 +125,9 @@ function LeagueAnalysis({ myTeam }: { myTeam: LeagueTeam }) {
     return tradeTargets(myRoster, season.players, rosteredIds, leagueGameweeks).map((t) => ({
       ...t,
       pct: bestRolePercentile(t.player, season.players),
+      owner: ownershipMap.get(t.player.id),
     }))
-  }, [myRoster, season.players, rosteredIds, leagueGameweeks])
+  }, [myRoster, season.players, rosteredIds, leagueGameweeks, ownershipMap])
 
   return (
     <div className="h-full overflow-auto p-4">
@@ -138,6 +160,7 @@ function LeagueAnalysis({ myTeam }: { myTeam: LeagueTeam }) {
             myTradeAssets={myTradeAssets}
             enrichedTargets={enrichedTargets}
             starterIds={starterIds}
+            myWeakRoles={myWeakRoles}
           />
         ) : (
           <OpponentsTab
@@ -160,15 +183,17 @@ function MyTeamTab({
   myTradeAssets,
   enrichedTargets,
   starterIds,
+  myWeakRoles,
 }: {
   myTeam: LeagueTeam
   myRoster: SeasonPlayer[]
   myFormation: BestFormationResult | undefined
   leagueGameweeks: Gameweek[]
   weekly: { gameweek: number; total: number; playersScored: number }[]
-  myTradeAssets: { player: SeasonPlayer; qualifyingRoles: { role: MantraRole; pct: number }[]; bestPct: number; wantedBy: string[] }[]
-  enrichedTargets: { player: SeasonPlayer; form: ReturnType<typeof import('@/lib/seasonAnalysis').recentForm>; pct: number }[]
+  myTradeAssets: { player: SeasonPlayer; qualifyingRoles: { role: MantraRole; pct: number; tier: 'starter' | 'player' }[]; bestPct: number; wantedBy: string[] }[]
+  enrichedTargets: { player: SeasonPlayer; form: ReturnType<typeof import('@/lib/seasonAnalysis').recentForm>; pct: number; owner?: string }[]
   starterIds: Set<string>
+  myWeakRoles: MantraRole[]
 }) {
   const navigate = useNavigate()
 
@@ -278,6 +303,29 @@ function MyTeamTab({
         <FormationCard formation={myFormation} gameweeks={leagueGameweeks} highlight teamName={myTeam.name} />
       </section>
 
+      {/* My weak roles */}
+      {myWeakRoles.length > 0 && (
+        <section>
+          <header className="mb-2 flex items-center gap-2">
+            <TrendingDown size={15} className="text-(--color-warn)" />
+            <h2 className="text-sm font-semibold">Ruoli deboli nella tua formazione</h2>
+          </header>
+          <p className="mb-2 text-[11px] text-(--color-fg-subtle)">
+            Posizioni dove il tuo titolare è sotto l'80° percentile nel suo ruolo.
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {myWeakRoles.map((r) => (
+              <span
+                key={r}
+                className="rounded-full border border-(--color-warn) bg-(--color-warn)/10 px-2.5 py-1 text-xs font-semibold text-(--color-warn)"
+              >
+                {r}
+              </span>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* Trade assets — flat table, one row per player, inline per-role percentiles */}
       <section>
         <header className="mb-2 flex items-center gap-2">
@@ -285,7 +333,9 @@ function MyTeamTab({
           <h2 className="text-sm font-semibold">Asset da trattare — tuoi giocatori fuori XI ma di valore</h2>
         </header>
         <p className="mb-2 text-[11px] text-(--color-fg-subtle)">
-          Non in formazione titolare, al 60° percentile o superiore per FMV nel loro ruolo.
+          Non in formazione titolare, al {GOOD_PLAYER_PCT}° percentile o superiore nel loro ruolo.{' '}
+          <span className="font-semibold" style={{ color: 'var(--color-ok)' }}>Verde</span> = qualità da titolare (≥{GOOD_STARTER_PCT}°),{' '}
+          <span className="font-semibold" style={{ color: 'var(--color-warn)' }}>ambra</span> = buon giocatore ({GOOD_PLAYER_PCT}–{GOOD_STARTER_PCT - 1}°).
         </p>
         {myTradeAssets.length === 0 ? (
           <EmptyState title="Nessun asset evidente fuori dalla formazione." />
@@ -305,8 +355,12 @@ function MyTeamTab({
                     <td className="px-3 py-2 tabular-nums text-xs">{p.stats.avg_fanta_vote?.toFixed(2) ?? '—'}</td>
                     <td className="px-3 py-2">
                       <span className="flex flex-wrap gap-x-3 gap-y-1">
-                        {qualifyingRoles.map(({ role, pct }) => (
-                          <span key={role} className="whitespace-nowrap text-xs font-semibold" style={{ color: 'var(--color-ok)' }}>
+                        {qualifyingRoles.map(({ role, pct, tier }) => (
+                          <span
+                            key={role}
+                            className="whitespace-nowrap text-xs font-semibold"
+                            style={{ color: tier === 'starter' ? 'var(--color-ok)' : 'var(--color-warn)' }}
+                          >
                             {pct}° pct in {role}
                           </span>
                         ))}
@@ -332,7 +386,7 @@ function MyTeamTab({
           <h2 className="text-sm font-semibold">Obiettivi da acquistare</h2>
         </header>
         <p className="mb-2 text-[11px] text-(--color-fg-subtle)">
-          Svincolati o non-titolari in forma, nei ruoli dove la tua rosa rende meno.
+          In forma, nei ruoli dove la tua rosa rende meno.
         </p>
         {enrichedTargets.length === 0 ? (
           <EmptyState title="Nessun obiettivo evidente al momento." />
@@ -340,7 +394,7 @@ function MyTeamTab({
           <div className="overflow-auto rounded-lg border border-(--color-border) bg-(--color-surface)">
             <table className="w-full text-sm">
               <tbody>
-                {enrichedTargets.map(({ player: p, form, pct }) => (
+                {enrichedTargets.map(({ player: p, form, pct, owner }) => (
                   <tr
                     key={p.id}
                     onClick={() => navigate(`/season/players/${p.id}`)}
@@ -352,6 +406,9 @@ function MyTeamTab({
                     <td className="px-3 py-1.5 text-right tabular-nums text-xs">{form.avg?.toFixed(2) ?? '—'} ({form.played}g)</td>
                     <td className="px-3 py-1.5 text-right tabular-nums text-xs" style={{ color: 'var(--color-ok)' }}>
                       {pct}° pct
+                    </td>
+                    <td className="px-3 py-1.5 text-xs text-(--color-fg-subtle)">
+                      {owner ?? 'Svincolato'}
                     </td>
                   </tr>
                 ))}

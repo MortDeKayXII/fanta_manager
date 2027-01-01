@@ -62,6 +62,11 @@ const RECENT_WINDOW = 5         // used by bench/trade analysis helpers
 const BENCH_FORM_THRESHOLD = 5.5
 const TARGET_FORM_THRESHOLD = 6.3
 
+/** A player at or above this percentile in their role is a "good starter" quality. */
+export const GOOD_STARTER_PCT = 80
+/** A player at or above this percentile in their role is a "good player" (tradeable asset). */
+export const GOOD_PLAYER_PCT = 60
+
 /** Count how many of the last N calendar matchdays this player appeared in. */
 function appsInLastMatchdays(gameweeks: Gameweek[], player: Pick<SeasonPlayer, 'name' | 'real_team'>, n: number): number {
   const k = key(player.name, player.real_team)
@@ -297,15 +302,54 @@ export interface OpponentNeed {
   weakRoles: MantraRole[]
 }
 
-/** For each opponent, the roles their roster is currently weakest in. */
+/**
+ * Formation-aware weak roles: roles where a team's actual formation starter
+ * is below GOOD_STARTER_PCT in that role compared to all players.
+ * Only counts roles the player is genuinely filling in the formation.
+ */
+export function weakFormationRoles(
+  roster: SeasonPlayer[],
+  gameweeks: Gameweek[],
+  allPlayers: SeasonPlayer[],
+): MantraRole[] {
+  const formation = teamBestFormation(roster, gameweeks)
+  if (!formation) return []
+  const weak = new Set<MantraRole>()
+  for (const pick of formation.starters) {
+    // Roles this player is actually covering in this slot
+    const filledRoles = pick.player.roles.filter((r) =>
+      pick.position.roles.includes(r),
+    )
+    for (const role of filledRoles) {
+      if (rolePercentile(pick.player, role, allPlayers) < GOOD_STARTER_PCT) {
+        weak.add(role)
+      }
+    }
+  }
+  return [...weak]
+}
+
+/** For each opponent, the formation roles where their starter is below GOOD_STARTER_PCT. */
 export function opponentNeeds(
   opponents: { team: LeagueTeam; roster: SeasonPlayer[] }[],
   gameweeks: Gameweek[],
+  allPlayers: SeasonPlayer[],
 ): OpponentNeed[] {
   return opponents.map(({ team, roster }) => ({
     team,
-    weakRoles: [...weakRolesOf(roster, gameweeks)],
+    weakRoles: weakFormationRoles(roster, gameweeks, allPlayers),
   }))
+}
+
+/** Map from player ID to the team name that owns them in the league roster. */
+export function playerOwnershipMap(league: { teams: LeagueTeam[] }): Map<string, string> {
+  const map = new Map<string, string>()
+  for (const team of league.teams) {
+    for (const slot of team.roster) {
+      if (slot.playerId) map.set(slot.playerId, team.name)
+    }
+  }
+  return map
 }
 
 export interface BenchAsset {

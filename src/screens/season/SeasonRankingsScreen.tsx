@@ -3,7 +3,7 @@ import { ChevronDown, ChevronUp } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 
 import { ClubBadge } from '@/components/badges'
-import { percentileInPool } from '@/lib/seasonAnalysis'
+import { percentileInPool, playerOwnershipMap } from '@/lib/seasonAnalysis'
 import { useSeason } from '@/store/season'
 import { MANTRA_ROLES, type MantraRole } from '@/types'
 
@@ -36,8 +36,13 @@ function PercentileBar({ pct }: { pct: number }) {
 }
 
 export function SeasonRankingsScreen() {
-  const { season } = useSeason()
+  const { season, activeLeague } = useSeason()
   const navigate = useNavigate()
+
+  const ownershipMap = useMemo(
+    () => (activeLeague ? playerOwnershipMap(activeLeague) : new Map<string, string>()),
+    [activeLeague],
+  )
 
   const [roleFilter, setRoleFilter] = useState<MantraRole | 'Tutti'>('Tutti')
   const [minAppearances, setMinAppearances] = useState(0)
@@ -150,6 +155,7 @@ export function SeasonRankingsScreen() {
                 <Th col="name" label="Nome" />
                 <th className="px-3 py-2 text-left text-xs font-semibold text-(--color-fg-subtle)">Club</th>
                 <th className="px-3 py-2 text-left text-xs font-semibold text-(--color-fg-subtle)">Ruoli</th>
+                <th className="px-3 py-2 text-left text-xs font-semibold text-(--color-fg-subtle)">Rosa</th>
                 <Th col="appearances" label="Pres." className="text-right" />
                 <Th col="avg_vote" label="MV" className="text-right" />
                 <Th col="avg_fanta_vote" label="FMV" className="text-right" />
@@ -178,6 +184,9 @@ export function SeasonRankingsScreen() {
                     </td>
                     <td className="px-3 py-1.5 font-mono text-xs text-(--color-fg-subtle)">
                       {p.roles.join(', ')}
+                    </td>
+                    <td className="px-3 py-1.5 text-xs text-(--color-fg-subtle)">
+                      {ownershipMap.get(p.id) ?? '—'}
                     </td>
                     <td className="px-3 py-1.5 text-right tabular-nums text-xs">
                       {fmt(p.stats.appearances)}
@@ -223,7 +232,7 @@ export function SeasonRankingsScreen() {
               })}
               {displayed.length === 0 && (
                 <tr>
-                  <td colSpan={11} className="px-3 py-6 text-center text-xs text-(--color-fg-subtle)">
+                  <td colSpan={12} className="px-3 py-6 text-center text-xs text-(--color-fg-subtle)">
                     Nessun giocatore corrisponde ai filtri.
                   </td>
                 </tr>
