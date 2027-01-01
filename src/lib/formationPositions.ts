@@ -21,10 +21,10 @@ export interface PositionSlot {
 // ── Role sets used across backbones ──────────────────────────────────────────
 const GK:   MantraRole[] = ['Por']
 const CB3:  MantraRole[] = ['Dc', 'B']               // center back in 3-back system
-const FB:   MantraRole[] = ['Dd', 'Ds', 'Dc', 'B']  // full back in 4-back system
+const FB:   MantraRole[] = ['Dd', 'Ds', 'B']  // full back in 4-back system
 const CB4:  MantraRole[] = ['Dc', 'B', 'Dd', 'Ds']  // center back in 4-back
-const WM:   MantraRole[] = ['E', 'W', 'M', 'C']     // wide midfielder (E primary)
-const CM:   MantraRole[] = ['M', 'C', 'E']           // central midfielder
+const WM:   MantraRole[] = ['E', 'W']     // wide midfielder (E primary)
+const CM:   MantraRole[] = ['M', 'C']           // central midfielder
 const DM:   MantraRole[] = ['M', 'C']                // holding / defensive mid
 const AM:   MantraRole[] = ['T', 'W', 'A']           // attacking mid / second striker
 const FW:   MantraRole[] = ['W', 'A', 'T', 'Pc']    // wide forward
