@@ -297,48 +297,67 @@ export function tradeTargets(
     .slice(0, limit)
 }
 
+export interface WeakSlot {
+  role: MantraRole
+  player: SeasonPlayer
+  pct: number
+}
+
 export interface OpponentNeed {
   team: LeagueTeam
   /** Starters below GOOD_STARTER_PCT (80th) — an upgrade to starter quality would help */
   weakRoles: MantraRole[]
   /** Starters below GOOD_PLAYER_PCT (60th) — even a solid bench player would improve them */
   veryWeakRoles: MantraRole[]
+  /** Full details: which player is in each weak slot and their percentile */
+  weakSlots: WeakSlot[]
 }
 
 /**
  * Formation-aware weak roles: for each starter slot, checks whether the player
  * filling it is below the starter-quality or player-quality thresholds.
+ * Returns both the role lists (for quick filtering) and full slot details.
  */
 export function weakFormationRoles(
   roster: SeasonPlayer[],
   gameweeks: Gameweek[],
   allPlayers: SeasonPlayer[],
-): { weakRoles: MantraRole[]; veryWeakRoles: MantraRole[] } {
+): { weakRoles: MantraRole[]; veryWeakRoles: MantraRole[]; weakSlots: WeakSlot[] } {
   const formation = teamBestFormation(roster, gameweeks)
-  if (!formation) return { weakRoles: [], veryWeakRoles: [] }
+  if (!formation) return { weakRoles: [], veryWeakRoles: [], weakSlots: [] }
   const weak = new Set<MantraRole>()
   const veryWeak = new Set<MantraRole>()
+  const slots: WeakSlot[] = []
+  const seenPlayerRole = new Set<string>()  // avoid duplicate entries for dual-role players
   for (const pick of formation.starters) {
     const filledRoles = pick.player.roles.filter((r) => pick.position.roles.includes(r))
     for (const role of filledRoles) {
       const pct = rolePercentile(pick.player, role, allPlayers)
-      if (pct < GOOD_STARTER_PCT) weak.add(role)
+      if (pct < GOOD_STARTER_PCT) {
+        weak.add(role)
+        const key = `${pick.player.id}|${role}`
+        if (!seenPlayerRole.has(key)) {
+          seenPlayerRole.add(key)
+          slots.push({ role, player: pick.player, pct })
+        }
+      }
       if (pct < GOOD_PLAYER_PCT) veryWeak.add(role)
     }
   }
-  return { weakRoles: [...weak], veryWeakRoles: [...veryWeak] }
+  slots.sort((a, b) => a.pct - b.pct)  // most critical first
+  return { weakRoles: [...weak], veryWeakRoles: [...veryWeak], weakSlots: slots }
 }
 
-/** For each opponent, the formation roles where their starter quality is insufficient. */
+/** For each opponent, the formation roles and slots where starter quality is insufficient. */
 export function opponentNeeds(
   opponents: { team: LeagueTeam; roster: SeasonPlayer[] }[],
   gameweeks: Gameweek[],
   allPlayers: SeasonPlayer[],
 ): OpponentNeed[] {
-  return opponents.map(({ team, roster }) => ({
-    team,
-    ...weakFormationRoles(roster, gameweeks, allPlayers),
-  }))
+  return opponents.map(({ team, roster }) => {
+    const { weakRoles, veryWeakRoles, weakSlots } = weakFormationRoles(roster, gameweeks, allPlayers)
+    return { team, weakRoles, veryWeakRoles, weakSlots }
+  })
 }
 
 /** Map from player ID to the team name that owns them in the league roster. */

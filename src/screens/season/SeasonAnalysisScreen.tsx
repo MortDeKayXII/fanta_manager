@@ -22,6 +22,7 @@ import {
   teamWeeklyPoints,
   tradeTargets,
   weakFormationRoles,
+  type WeakSlot,
 } from '@/lib/seasonAnalysis'
 import { useSeason } from '@/store/season'
 import type { Gameweek, LeagueTeam, MantraRole, SeasonPlayer } from '@/types'
@@ -83,10 +84,12 @@ function LeagueAnalysis({ myTeam }: { myTeam: LeagueTeam }) {
     [myFormation],
   )
 
-  const myWeakRoles = useMemo(
-    () => weakFormationRoles(myRoster, leagueGameweeks, season.players).weakRoles,
+  const myWeakData = useMemo(
+    () => weakFormationRoles(myRoster, leagueGameweeks, season.players),
     [myRoster, leagueGameweeks, season.players],
   )
+  const myWeakRoles = myWeakData.weakRoles
+  const myWeakSlots = myWeakData.weakSlots
 
   const ownershipMap = useMemo(() => playerOwnershipMap(league), [league])
 
@@ -165,6 +168,7 @@ function LeagueAnalysis({ myTeam }: { myTeam: LeagueTeam }) {
             enrichedTargets={enrichedTargets}
             starterIds={starterIds}
             myWeakRoles={myWeakRoles}
+            myWeakSlots={myWeakSlots}
           />
         ) : (
           <OpponentsTab
@@ -198,6 +202,7 @@ function MyTeamTab({
   enrichedTargets: { player: SeasonPlayer; form: ReturnType<typeof import('@/lib/seasonAnalysis').recentForm>; pct: number; owner?: string }[]
   starterIds: Set<string>
   myWeakRoles: MantraRole[]
+  myWeakSlots: WeakSlot[]
 }) {
   const navigate = useNavigate()
 
@@ -308,23 +313,30 @@ function MyTeamTab({
       </section>
 
       {/* My weak roles */}
-      {myWeakRoles.length > 0 && (
+      {myWeakSlots.length > 0 && (
         <section>
           <header className="mb-2 flex items-center gap-2">
             <TrendingDown size={15} className="text-(--color-warn)" />
             <h2 className="text-sm font-semibold">Ruoli deboli nella tua formazione</h2>
           </header>
           <p className="mb-2 text-[11px] text-(--color-fg-subtle)">
-            Posizioni dove il tuo titolare è sotto l'80° percentile nel suo ruolo.
+            Titolari sotto l'80° percentile nel loro ruolo, dal più critico al meno.
           </p>
-          <div className="flex flex-wrap gap-1.5">
-            {myWeakRoles.map((r) => (
-              <span
-                key={r}
-                className="rounded-full border border-(--color-warn) bg-(--color-warn)/10 px-2.5 py-1 text-xs font-semibold text-(--color-warn)"
+          <div className="flex flex-wrap gap-2">
+            {myWeakSlots.map(({ role, player, pct }) => (
+              <div
+                key={`${player.id}|${role}`}
+                className="flex items-center gap-1.5 rounded-lg border border-(--color-warn) bg-(--color-warn)/10 px-2.5 py-1.5"
               >
-                {r}
-              </span>
+                <span className="text-xs font-bold text-(--color-warn)">{role}</span>
+                <span className="text-xs text-(--color-fg-muted)">{player.name}</span>
+                <span
+                  className="text-xs font-semibold"
+                  style={{ color: pct < GOOD_PLAYER_PCT ? 'var(--color-danger)' : 'var(--color-warn)' }}
+                >
+                  {pct}°
+                </span>
+              </div>
             ))}
           </div>
         </section>
@@ -477,10 +489,12 @@ function OpponentsTab({
       .sort((a, b) => b.bestPct - a.bestPct)
   }, [roster, starterIds, allPlayers])
 
-  const weakRoles = useMemo(
-    () => weakFormationRoles(roster, leagueGameweeks, allPlayers).weakRoles,
+  const weakData = useMemo(
+    () => weakFormationRoles(roster, leagueGameweeks, allPlayers),
     [roster, leagueGameweeks, allPlayers],
   )
+  const weakRoles = weakData.weakRoles
+  const weakSlots = weakData.weakSlots
 
   return (
     <>
@@ -613,21 +627,30 @@ function OpponentsTab({
       )}
 
       {/* Their weak roles */}
-      {weakRoles.length > 0 && (
+      {weakSlots.length > 0 && (
         <section>
           <header className="mb-2 flex items-center gap-2">
             <TrendingDown size={15} className="text-(--color-warn)" />
             <h2 className="text-sm font-semibold">Dove sono deboli</h2>
           </header>
-          <div className="flex flex-wrap gap-1.5">
-            {weakRoles.map((r) => (
-              <span
-                key={r}
-                className="rounded-full border px-2.5 py-1 text-xs font-medium"
-                style={{ color: 'var(--color-warn)', borderColor: 'var(--color-warn)', background: 'var(--color-warn-bg)' }}
+          <p className="mb-2 text-[11px] text-(--color-fg-subtle)">
+            Titolari nella loro formazione sotto l'80° percentile.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {weakSlots.map(({ role, player, pct }) => (
+              <div
+                key={`${player.id}|${role}`}
+                className="flex items-center gap-1.5 rounded-lg border border-(--color-warn) bg-(--color-warn)/10 px-2.5 py-1.5"
               >
-                {r}
-              </span>
+                <span className="text-xs font-bold text-(--color-warn)">{role}</span>
+                <span className="text-xs text-(--color-fg-muted)">{player.name}</span>
+                <span
+                  className="text-xs font-semibold"
+                  style={{ color: pct < GOOD_PLAYER_PCT ? 'var(--color-danger)' : 'var(--color-warn)' }}
+                >
+                  {pct}°
+                </span>
+              </div>
             ))}
           </div>
         </section>
