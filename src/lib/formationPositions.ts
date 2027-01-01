@@ -21,11 +21,11 @@ export interface PositionSlot {
 // ── Role sets used across backbones ──────────────────────────────────────────
 const GK:   MantraRole[] = ['Por']
 const CB3:  MantraRole[] = ['Dc', 'B']               // center back in 3-back system
-const FB:   MantraRole[] = ['Dd', 'Ds', 'B']  // full back in 4-back system
-const CB4:  MantraRole[] = ['Dc', 'B', 'Dd', 'Ds']  // center back in 4-back
+const FB:   MantraRole[] = ['Ds', 'Dd', 'B']  // full back in 4-back system
+const CB4:  MantraRole[] = ['Dc', 'B', 'Ds', 'Dd']  // center back in 4-back
 const WM:   MantraRole[] = ['E', 'W']     // wide midfielder (E primary)
 const CM:   MantraRole[] = ['M', 'C']           // central midfielder
-const DM:   MantraRole[] = ['M', 'C']                // holding / defensive mid
+const DM:   MantraRole[] = ['M']                // holding / defensive mid
 const AM:   MantraRole[] = ['T', 'W', 'A']           // attacking mid / second striker
 const FW:   MantraRole[] = ['W', 'A', 'T', 'Pc']    // wide forward
 const ST:   MantraRole[] = ['A', 'Pc', 'W', 'T']    // central striker
@@ -56,10 +56,10 @@ export const FORMATION_POSITIONS: Record<string, PositionSlot[]> = {
     { roles: CB3, x: 50, y: 40 },
     { roles: CB3, x: 75, y: 40 },
     { roles: WM,  x: 12, y: 27 },  // E left
-    { roles: CM,  x: 37, y: 27 },  // M/C
-    { roles: CM,  x: 63, y: 27 },  // C
     { roles: WM,  x: 88, y: 27 },  // E right
     { roles: AM,  x: 50, y: 15 },  // T (trequartista)
+    { roles: CM,  x: 37, y: 27 },  // M/C
+    { roles: CM,  x: 63, y: 27 },  // C
     { roles: ST,  x: 33, y:  6 },  // A/PC left
     { roles: ST,  x: 67, y:  6 },  // A/PC right
   ],
@@ -71,9 +71,9 @@ export const FORMATION_POSITIONS: Record<string, PositionSlot[]> = {
     { roles: CB3, x: 50, y: 40 },
     { roles: CB3, x: 75, y: 40 },
     { roles: WM,  x: 12, y: 27 },  // E/W left wide
+    { roles: WM,  x: 88, y: 27 },  // E right wide
     { roles: CM,  x: 37, y: 27 },  // M
     { roles: CM,  x: 63, y: 27 },  // M/C
-    { roles: WM,  x: 88, y: 27 },  // E right wide
     { roles: AM,  x: 33, y: 15 },  // T left
     { roles: AM,  x: 67, y: 15 },  // T/A right
     { roles: ST,  x: 50, y:  6 },  // A/PC striker
@@ -86,10 +86,10 @@ export const FORMATION_POSITIONS: Record<string, PositionSlot[]> = {
     { roles: CB3, x: 50, y: 40 },
     { roles: CB3, x: 75, y: 40 },
     { roles: WM,  x: 10, y: 27 },  // E/W left
+    { roles: WM,  x: 90, y: 27 },  // E right
     { roles: CM,  x: 30, y: 24 },  // M/C
     { roles: CM,  x: 50, y: 22 },  // M (center)
     { roles: CM,  x: 70, y: 24 },  // C
-    { roles: WM,  x: 90, y: 27 },  // E right
     { roles: ST,  x: 35, y:  8 },  // A/PC left
     { roles: ST,  x: 65, y:  8 },  // A/PC right
   ],
@@ -132,9 +132,9 @@ export const FORMATION_POSITIONS: Record<string, PositionSlot[]> = {
     { roles: CB4, x: 63, y: 40 },
     { roles: FB,  x: 85, y: 40 },
     { roles: CM,  x: 25, y: 27 },  // M/C
+    { roles: AM,  x: 50, y: 16 },  // T (trequartista)
     { roles: CM,  x: 50, y: 27 },  // M
     { roles: CM,  x: 75, y: 27 },  // C
-    { roles: AM,  x: 50, y: 16 },  // T (trequartista)
     { roles: ST,  x: 33, y:  6 },  // A/PC left
     { roles: ST,  x: 67, y:  6 },  // A/PC right
   ],
@@ -147,9 +147,9 @@ export const FORMATION_POSITIONS: Record<string, PositionSlot[]> = {
     { roles: CB4, x: 63, y: 40 },
     { roles: FB,  x: 85, y: 40 },
     { roles: WM,  x: 12, y: 27 },  // E/W left
+    { roles: WM,  x: 88, y: 27 },  // E right
     { roles: CM,  x: 37, y: 27 },  // M/C
     { roles: CM,  x: 63, y: 27 },  // C
-    { roles: WM,  x: 88, y: 27 },  // E right
     { roles: ST,  x: 35, y:  8 },  // A/PC left
     { roles: ST,  x: 65, y:  8 },  // A/PC right
   ],
