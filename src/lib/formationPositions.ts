@@ -41,9 +41,9 @@ export const FORMATION_POSITIONS: Record<string, PositionSlot[]> = {
     { roles: CB3, x: 50, y: 40 },
     { roles: CB3, x: 75, y: 40 },
     { roles: WM,  x: 12, y: 27 },  // E left
+    { roles: WM,  x: 88, y: 27 },  // E right
     { roles: CM,  x: 37, y: 27 },  // M/C
     { roles: CM,  x: 63, y: 27 },  // C
-    { roles: WM,  x: 88, y: 27 },  // E right
     { roles: FW,  x: 20, y: 12 },  // W/A left
     { roles: ST,  x: 50, y:  7 },  // A/PC center
     { roles: FW,  x: 80, y: 12 },  // W/A right
