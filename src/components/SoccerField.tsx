@@ -20,7 +20,7 @@ const ROLE_COLOR: Record<MantraRole, string> = {
   B: 'bg-red-100 border-red-300',
   Dd: 'bg-red-100 border-red-300',
   Ds: 'bg-red-100 border-red-300',
-  E: 'bg-red-100 border-red-300',
+  E: 'bg-green-100 border-green-300',
   M: 'bg-green-100 border-green-300',
   C: 'bg-green-100 border-green-300',
   T: 'bg-blue-100 border-blue-300',
@@ -50,29 +50,31 @@ export function SoccerField({ teamName, formation, players, totalScore }: Soccer
     )
   }
 
-  // Reorganize starters into tactical order matching formation positions
-  // Position 0: Por, Positions 1-3: Defenders, Positions 4-7: Midfielders, Positions 8-9: Attacking, Position 10: Striker
-  const defRoles: MantraRole[] = ['Dc', 'B', 'Dd', 'Ds']
-  const midRoles: MantraRole[] = ['M', 'C', 'E', 'W']
-  const attRoles: MantraRole[] = ['T', 'A']
-  const strRoles: MantraRole[] = ['Pc']
+  // Pre-sort players so GK → DEF → MID → ATT matches backbone slot order.
+  // Without this, a W-only attacker might steal a wide-mid slot before E/M players.
+  const playerCategory = (p: FieldPlayer): number => {
+    if (p.roles.includes('Por')) return 0
+    if (p.roles.some((r) => (['Dc', 'B', 'Dd', 'Ds'] as MantraRole[]).includes(r))) return 1
+    if (p.roles.some((r) => (['M', 'C', 'E'] as MantraRole[]).includes(r))) return 2
+    return 3
+  }
+  const sortedPlayers = [...players].sort((a, b) => playerCategory(a) - playerCategory(b))
 
-  const gk = players.find((p) => p.roles.includes('Por'))
-  const defenders = players.filter((p) => p.roles.some((r) => defRoles.includes(r)) && p !== gk).slice(0, 3)
-  const midfielders = players.filter((p) => p.roles.some((r) => midRoles.includes(r)) && ![gk, ...defenders].includes(p)).slice(0, 4)
-  const attacking = players.filter((p) => p.roles.some((r) => attRoles.includes(r)) && ![gk, ...defenders, ...midfielders].includes(p)).slice(0, 2)
-  const striker = players.find((p) => p.roles.some((r) => strRoles.includes(r)) && ![gk, ...defenders, ...midfielders, ...attacking].includes(p))
+  // Backbone-driven slot assignment: for each position slot (in order) find the first
+  // unassigned player whose roles match that slot's accepted roles.
+  // The backbone (formationPositions.ts) is the source of truth for which roles go where.
+  const assignedIndices = new Set<number>()
 
-  const orderedStarters = [gk, ...defenders, ...midfielders, ...attacking, striker].filter(Boolean)
-
-  // Map tactically ordered starters to formation positions
-  const positioned = orderedStarters
-    .filter((p): p is FieldPlayer => p !== undefined)
-    .map((player, idx) => ({
-      player,
-      x: positions[idx]?.x ?? 50,
-      y: positions[idx]?.y ?? 30,
-    }))
+  const positioned = positions
+    .map((slot) => {
+      const idx = sortedPlayers.findIndex(
+        (p, i) => !assignedIndices.has(i) && p.roles.some((r) => slot.roles.includes(r)),
+      )
+      if (idx === -1) return null
+      assignedIndices.add(idx)
+      return { player: sortedPlayers[idx], x: slot.x, y: slot.y }
+    })
+    .filter((p): p is NonNullable<typeof p> => p !== null)
 
   return (
     <div className="rounded-lg border-2 border-(--color-border) bg-(--color-surface-2) p-4">

@@ -627,7 +627,7 @@ function FormationCard({
                 <span className="w-14 shrink-0 font-mono text-(--color-fg-subtle)">{position.label}</span>
                 <span className="min-w-0 flex-1 truncate">{player.name}</span>
                 <ClubBadge club={player.real_team} />
-                <span className="w-10 shrink-0 text-right tabular-nums">{score}</span>
+                <span className="w-10 shrink-0 text-right tabular-nums">{typeof score === 'number' ? score.toFixed(2) : score}</span>
               </div>
             ))}
         </div>
