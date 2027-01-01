@@ -599,6 +599,7 @@ function FormationCard({
           name: s.player.name,
           roles: s.player.roles,
           score: s.score,
+          row: s.position.row,
         }))}
         totalScore={formation.totalScore}
       />

@@ -5,6 +5,9 @@ interface FieldPlayer {
   name: string
   roles: MantraRole[]
   score: number
+  /** Formation row from the optimizer (1=GK, 2=DEF, 3=MID, 4=AM, 5=STR). When provided,
+   *  SoccerField uses row-based positioning instead of backbone role-matching. */
+  row?: number
 }
 
 interface SoccerFieldProps {
@@ -50,31 +53,44 @@ export function SoccerField({ teamName, formation, players, totalScore }: Soccer
     )
   }
 
-  // Pre-sort players so GK → DEF → MID → ATT matches backbone slot order.
-  // Without this, a W-only attacker might steal a wide-mid slot before E/M players.
-  const playerCategory = (p: FieldPlayer): number => {
-    if (p.roles.includes('Por')) return 0
-    if (p.roles.some((r) => (['Dc', 'B', 'Dd', 'Ds'] as MantraRole[]).includes(r))) return 1
-    if (p.roles.some((r) => (['M', 'C', 'E'] as MantraRole[]).includes(r))) return 2
-    return 3
+  // Y coordinate per formation row (1=GK at bottom, higher rows toward attack at top).
+  const ROW_Y: Record<number, number> = { 1: 55, 2: 40, 3: 27, 4: 14, 5: 5 }
+
+  let positioned: { player: FieldPlayer; x: number; y: number }[]
+
+  if (players.every((p) => p.row !== undefined)) {
+    // Preferred path: use the optimizer's row assignment directly.
+    // Group by row, then distribute x evenly within each row.
+    const byRow = new Map<number, FieldPlayer[]>()
+    for (const p of players) {
+      const r = p.row!
+      if (!byRow.has(r)) byRow.set(r, [])
+      byRow.get(r)!.push(p)
+    }
+    positioned = []
+    for (const [row, rowPlayers] of byRow) {
+      const y = ROW_Y[row] ?? 5
+      const n = rowPlayers.length
+      const pad = n <= 1 ? 0 : n <= 3 ? 20 : 15
+      rowPlayers.forEach((p, i) => {
+        const x = n === 1 ? 50 : pad + (i / (n - 1)) * (100 - 2 * pad)
+        positioned.push({ player: p, x, y })
+      })
+    }
+  } else {
+    // Fallback: backbone role-matching (used when row info not available).
+    const assignedIndices = new Set<number>()
+    positioned = positions
+      .map((slot) => {
+        const idx = players.findIndex(
+          (p, i) => !assignedIndices.has(i) && p.roles.some((r) => slot.roles.includes(r)),
+        )
+        if (idx === -1) return null
+        assignedIndices.add(idx)
+        return { player: players[idx], x: slot.x, y: slot.y }
+      })
+      .filter((p): p is NonNullable<typeof p> => p !== null)
   }
-  const sortedPlayers = [...players].sort((a, b) => playerCategory(a) - playerCategory(b))
-
-  // Backbone-driven slot assignment: for each position slot (in order) find the first
-  // unassigned player whose roles match that slot's accepted roles.
-  // The backbone (formationPositions.ts) is the source of truth for which roles go where.
-  const assignedIndices = new Set<number>()
-
-  const positioned = positions
-    .map((slot) => {
-      const idx = sortedPlayers.findIndex(
-        (p, i) => !assignedIndices.has(i) && p.roles.some((r) => slot.roles.includes(r)),
-      )
-      if (idx === -1) return null
-      assignedIndices.add(idx)
-      return { player: sortedPlayers[idx], x: slot.x, y: slot.y }
-    })
-    .filter((p): p is NonNullable<typeof p> => p !== null)
 
   return (
     <div className="rounded-lg border-2 border-(--color-border) bg-(--color-surface-2) p-4">
