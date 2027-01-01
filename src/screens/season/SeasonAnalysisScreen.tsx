@@ -84,12 +84,10 @@ function LeagueAnalysis({ myTeam }: { myTeam: LeagueTeam }) {
     [myFormation],
   )
 
-  const myWeakData = useMemo(
-    () => weakFormationRoles(myRoster, leagueGameweeks, season.players),
+  const myWeakSlots = useMemo(
+    () => weakFormationRoles(myRoster, leagueGameweeks, season.players).weakSlots,
     [myRoster, leagueGameweeks, season.players],
   )
-  const myWeakRoles = myWeakData.weakRoles
-  const myWeakSlots = myWeakData.weakSlots
 
   const ownershipMap = useMemo(() => playerOwnershipMap(league), [league])
 
@@ -167,7 +165,6 @@ function LeagueAnalysis({ myTeam }: { myTeam: LeagueTeam }) {
             myTradeAssets={myTradeAssets}
             enrichedTargets={enrichedTargets}
             starterIds={starterIds}
-            myWeakRoles={myWeakRoles}
             myWeakSlots={myWeakSlots}
           />
         ) : (
@@ -191,7 +188,7 @@ function MyTeamTab({
   myTradeAssets,
   enrichedTargets,
   starterIds,
-  myWeakRoles,
+  myWeakSlots,
 }: {
   myTeam: LeagueTeam
   myRoster: SeasonPlayer[]
@@ -201,7 +198,6 @@ function MyTeamTab({
   myTradeAssets: { player: SeasonPlayer; qualifyingRoles: { role: MantraRole; pct: number; tier: 'starter' | 'player' }[]; bestPct: number; wantedBy: string[] }[]
   enrichedTargets: { player: SeasonPlayer; form: ReturnType<typeof import('@/lib/seasonAnalysis').recentForm>; pct: number; owner?: string }[]
   starterIds: Set<string>
-  myWeakRoles: MantraRole[]
   myWeakSlots: WeakSlot[]
 }) {
   const navigate = useNavigate()
@@ -493,7 +489,6 @@ function OpponentsTab({
     () => weakFormationRoles(roster, leagueGameweeks, allPlayers),
     [roster, leagueGameweeks, allPlayers],
   )
-  const weakRoles = weakData.weakRoles
   const weakSlots = weakData.weakSlots
 
   return (
